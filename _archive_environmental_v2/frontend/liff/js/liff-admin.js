@@ -464,9 +464,19 @@ function syncVerdict(row) {
 }
 
 /** เติมค่าปกติเฉพาะแถวที่ยังไม่ลงผล — ไม่แตะแถวที่ลงผลไว้แล้วหรือแถวที่พบเชื้อ */
-function fillAllPass() {
+/** ปุ่มนี้สร้างผลตรวจให้แถวที่ว่าง จึงต้องให้ผู้ลงผลยืนยันว่าอ่านผลจริงแล้ว */
+const FILL_CONFIRM = (n) => ({
+  icon: 'question',
+  title: `เติมผล "ไม่พบเชื้อ / ผ่าน" ${n} แถว?`,
+  text: 'ใช้เฉพาะเมื่ออ่านผลทุกแถวที่ว่างแล้วและไม่พบเชื้อจริง',
+  showCancelButton: true, confirmButtonText: 'อ่านผลแล้ว เติมให้', cancelButtonText: 'กลับไปแก้',
+  confirmButtonColor: '#6c5070', cancelButtonColor: '#94a3b8'
+});
+
+async function fillAllPass() {
   if (!Admin.isAdmin) return;
-  let filled = 0, skipped = 0;
+  const targets = [];
+  let skipped = 0;
   document.querySelectorAll('#grid-tbody tr[data-item-no]').forEach(tr => {
     const verdict = tr.querySelector('.grid-cell[data-field="item_result"]');
     const cells = Admin.schema.map(f => [f, tr.querySelector(`.grid-cell[data-field="${f.key}"]`)]).filter(c => c[1]);
@@ -475,14 +485,21 @@ function fillAllPass() {
     // กรอกค้างไว้บางช่อง = อีกช่องอาจยังไม่ได้อ่านผล ห้ามเติมแทน
     const blank = cells.filter(([, el]) => window.cultureFinding(el.value) === 'blank').length;
     if (blank && blank < cells.length) { skipped++; return; }
+    targets.push([verdict, blank ? cells : []]);
+  });
+
+  if (targets.length) {
+    const go = await Swal.fire(FILL_CONFIRM(targets.length));
+    if (!go.isConfirmed) return;
+  }
+  targets.forEach(([verdict, cells]) => {
     cells.forEach(([f, el]) => {
-      if (!blank) return;
       if (el.tagName === 'SELECT') el.selectedIndex = 1;
       else el.value = f.type === 'culture' ? 'No growth after 3 day' : '0';
     });
     verdict.value = 'pass';
-    filled++;
   });
+  const filled = targets.length;
   Swal.fire({ icon: filled ? 'success' : 'info', title: `เติมค่าปกติ ${filled} แถว`,
     text: skipped ? `ข้าม ${skipped} แถวที่ลงผลไว้แล้ว กรอกค้างไว้ หรือพบเชื้อ` : 'แก้เฉพาะแถวที่ผิดปกติ แล้วกดบันทึกผล',
     timer: 1800, showConfirmButton: false });
@@ -607,7 +624,7 @@ async function saveResults() {
   //
   // ก่อนเขียน ต้องแน่ใจว่าตัวอย่างในฐานข้อมูลยังตรงกับบนจอ
   // ถ้ามีคนเพิ่มหรือลบตัวอย่างหลังเปิดใบ ใบจะถูกปิดทั้งที่มีตัวอย่างไม่มีผล
-  const now = await window.supabaseClient.from('report_items').select('id, item_no, bacteria_count, fungus_count, item_result').eq('report_id', rep.id);
+  const now = await window.supabaseClient.from('report_items').select('id, item_no, location_name, sample_description, bacteria_count, fungus_count, item_result, remarks').eq('report_id', rep.id);
   const ids = (list) => list.map(r => String(r.id)).sort().join();
   if (now.error || ids(now.data || []) !== ids(items)) {
     return Swal.fire({
@@ -632,6 +649,10 @@ async function saveResults() {
           + ' กรุณาจดค่าที่คีย์ แล้วเปิดใบนี้ใหม่',
       confirmButtonColor: '#6c5070'
     });
+  }
+
+  if (!window.canRelease(status)) {
+    return Swal.fire({ icon: 'error', title: 'ยังไม่ได้บันทึกผล', text: 'ใบนี้ถูกยกเลิกหรือไม่รับตรวจ จึงลงผลไม่ได้', confirmButtonColor: '#6c5070' });
   }
 
   const failed = [];

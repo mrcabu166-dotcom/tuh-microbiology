@@ -404,7 +404,7 @@ async function previewReportModal(reportId) {
     `;
     itemsHtml = items.map((it, idx) => {
       const drugName = it.drug_name || it.prepared_medicine || it.location_name || it.sample_description || (rep.prepared_medicine || `ตัวอย่างที่ ${idx + 1}`);
-      const resText = rowText(it, it.culture_result || it.bacteria_count, 'No growth');
+      const resText = rowText(it, it.bacteria_count, 'No growth');
       const itPass = window.rowVerdict(it, srvCode) === 'pass';
       return `
         <tr class="border-b border-slate-100 text-xs">
@@ -432,7 +432,7 @@ async function previewReportModal(reportId) {
     `;
     itemsHtml = items.map((it, idx) => {
       const drugName = it.drug_name || it.location_name || it.sample_description || `รายการยาที่ ${idx + 1}`;
-      const resText = rowText(it, it.culture_result || it.bacteria_count, 'No growth');
+      const resText = rowText(it, it.bacteria_count, 'No growth');
       const itPass = window.rowVerdict(it, srvCode) === 'pass';
       return `
         <tr class="border-b border-slate-100 text-xs">
@@ -485,7 +485,7 @@ async function previewReportModal(reportId) {
     itemsHtml = items.map((it, idx) => {
       const loc = it.location_name || it.sample_description || it.ward_name || `จุดตรวจที่ ${idx + 1}`;
       // อ่านจาก bacteria_count ซึ่งเป็นที่เก็บจริง (ดูคำอธิบายใน report_view.html)
-      const cultureRaw = String(it.culture_result || it.bacteria_count || '').trim();
+      const cultureRaw = String(it.bacteria_count || '').trim();
       const culture = isPending ? WAIT : window.cultureText(cultureRaw);
       return `
         <tr class="border-b border-slate-100 text-xs">

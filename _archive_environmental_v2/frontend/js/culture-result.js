@@ -32,10 +32,10 @@
     return !m[1] && Number(m[2].replace(/,/g, '')) === 0 ? 'none' : 'count';
   }
 
-  // เกณฑ์ของบริการเหล่านี้คือ "ไม่พบเชื้อ" ลงผลเป็นจำนวนแล้วเลือกผ่านจึงขัดกัน
-  // DRG-07 และน้ำไม่อยู่ในนี้ เพราะจำนวนเชื้อที่ไม่เกินเกณฑ์อาจผ่านได้
-  const ABSENCE = ['STR_02', 'FOD_06', 'DRG_08'];
-
+  /**
+   * เกณฑ์ที่พิมพ์ในใบรายงานและอีเมลของทุกบริการนอกจาก AIR-01 คือ "ไม่พบเชื้อ"
+   * ลงผลเป็นจำนวนแล้วเลือกผ่านจึงขัดกัน ถ้าห้องแล็บเปลี่ยนเป็นเกณฑ์เชิงปริมาณ ต้องแก้ที่นี่และข้อความเกณฑ์พร้อมกัน
+   */
   /**
    * คืนข้อความอธิบายเมื่อผลขัดกัน หรือ '' เมื่อไม่ขัดกัน
    * AIR-01 รายงานเป็นจำนวนโคโลนี ตรวจแค่ว่าอ่านเป็นจำนวนได้ ส่วนการเกินเกณฑ์ใช้ overLimit
@@ -46,12 +46,12 @@
     const findings = values.map(cultureFinding);
 
     if (code === 'AIR_01') {
-      const bad = failed ? undefined : values.find((v, i) => findings[i] === 'found' && Number.isNaN(countValue(v)));
-      return bad === undefined ? '' : `ค่า "${String(bad).trim()}" อ่านเป็นจำนวนโคโลนีไม่ได้ แต่เลือก "ผ่าน"`;
+      const bad = failed ? undefined : values.find((v, i) => findings[i] !== 'blank' && !readableAir(v));
+      return bad === undefined ? '' : `ค่า "${String(bad).trim()}" อ่านเป็นจำนวน CFU/m³ ไม่ได้ แต่เลือก "ผ่าน"`;
     }
 
     if (findings.every(f => f === 'blank')) return 'ยังไม่ได้ลงผลเพาะเชื้อ';
-    const at = findings.findIndex(f => f === 'found' || (f === 'count' && !failed && ABSENCE.includes(code)));
+    const at = findings.findIndex(f => f === 'found' || (f === 'count' && !failed));
     if (at !== -1 && !failed) return `ลงผลว่า "${String(values[at]).trim()}" แต่เลือก "ผ่าน"`;
     if (failed && at === -1 && !findings.includes('count')) return 'ลงผลว่าไม่พบเชื้อ แต่เลือก "ตกเกณฑ์"';
     return '';
@@ -70,6 +70,14 @@
     const base = Number(m[2].replace(/,/g, ''));
     const power = m[4] ? Number(m[4].replace(/\D/g, '')) : (m[3] ? 1 : null);
     return power === null ? base : (m[3] ? base * Math.pow(10, power) : Math.pow(base, power));
+  }
+
+  /** ค่า AIR-01 ที่เทียบเกณฑ์ได้: ไม่มีหน่วย หรือหน่วย CFU, CFU/m³ เท่านั้น เช่น "450 CFU/L" ห้ามเทียบกับ 500 */
+  function readableAir(value) {
+    const t = String(value).trim();
+    if (NONE.test(t)) return true;
+    const unit = (t.match(/cfu.*$/i) || [''])[0].replace(/\s/g, '');
+    return !Number.isNaN(countValue(t)) && /^(cfu(\/(m3|m³|m\^3|cu\.?m\.?|ลบ\.?ม\.?))?)?$/i.test(unit);
   }
 
   /**
@@ -131,8 +139,8 @@
   /** ผลของหนึ่งแถว: 'pass' · 'fail' · 'pending' — ค่าว่างหรือค่าที่ไม่รู้จักไม่นับว่าผ่าน */
   function itemVerdict(item) {
     const v = String((item && item.item_result) || '').trim().toLowerCase();
-    if (['pass', 'normal', 'no_growth', 'ผ่าน', 'ไม่พบเชื้อ'].includes(v)) return 'pass';
-    if (['fail', 'growth', 'contaminated', 'ไม่ผ่าน', 'พบเชื้อ'].includes(v)) return 'fail';
+    if (['pass', 'normal', 'no_growth', 'nogrowth', 'ผ่าน', 'ไม่พบเชื้อ'].includes(v)) return 'pass';
+    if (['fail', 'growth', 'contaminated', 'positive', 'ไม่ผ่าน', 'พบเชื้อ'].includes(v)) return 'fail';
     return 'pending';
   }
 
@@ -151,14 +159,17 @@
     const code = String(rep.service_code || '').toUpperCase();
     if (KNOWN.includes(code)) return code;
     const n = String(rep.service_name || ''), d = String(rep.department || '');
-    const has = (names, depts) => names.some(w => n.includes(w)) || depts.some(w => d.includes(w));
-    if (has(['ปนเปื้อน'], [])) return 'DRG_07';
-    if (has(['Drug', 'ยา', 'Compounding'], ['ผลิตยา', 'เภสัช'])) return 'DRG_08';
-    if (has(['Food', 'อาหาร', 'โภชนาการ'], ['โภชนาการ'])) return 'FOD_06';
-    if (has(['Water', 'Surface', 'น้ำ', 'พื้นผิว'], ['ควบคุมโรคติดเชื้อ', 'IC'])) return 'WTS_03';
-    if (has(['Air Sampling', 'อากาศ'], ['อาชีวอนามัย'])) return 'AIR_01';
-    if (has(['Sterility'], ['ธนาคารเลือด'])) return 'STR_02';
-    return '';
+    // ชื่อบริการมาก่อนชื่อหน่วยงาน
+    const rules = [
+      ['FOD_06', ['Food', 'อาหาร', 'โภชนาการ'], ['โภชนาการ']],
+      ['DRG_07', ['ปนเปื้อน'], []],
+      ['DRG_08', ['Drug', 'ยา', 'Compounding'], ['ผลิตยา', 'เภสัช']],
+      ['WTS_03', ['Water', 'Surface', 'น้ำ', 'พื้นผิว'], ['ควบคุมโรคติดเชื้อ', 'IC']],
+      ['AIR_01', ['Air Sampling', 'อากาศ'], ['อาชีวอนามัย']],
+      ['STR_02', ['Sterility'], ['ธนาคารเลือด']]
+    ];
+    const hit = rules.find(r => r[1].some(w => n.includes(w))) || rules.find(r => r[2].some(w => d.includes(w)));
+    return hit ? hit[0] : '';
   }
   // บริการที่ต้องมีผลครบทั้งสองช่องจึงจะสรุปได้
   const TWO_FIELDS = ['AIR_01', 'FOD_06'];
@@ -170,9 +181,14 @@
   function rowVerdict(item, serviceCode) {
     const v = itemVerdict(item);
     if (v !== 'pass') return v;
+    return lacksValue(item, serviceCode) || cultureConflict(item, serviceCode, false) ? 'check' : 'pass';
+  }
+
+  /** ช่องผลที่บริการนี้ต้องมียังว่างอยู่หรือไม่ */
+  function lacksValue(item, serviceCode) {
     const required = TWO_FIELDS.includes(String(serviceCode || '').toUpperCase())
       ? [item.bacteria_count, item.fungus_count] : [item.bacteria_count];
-    return required.some(x => cultureFinding(x) === 'blank') || cultureConflict(item, serviceCode, false) ? 'check' : 'pass';
+    return required.some(x => cultureFinding(x) === 'blank');
   }
 
   /**
@@ -186,16 +202,21 @@
     if (!RELEASED.includes(status) || overall === 'pending') return 'waiting';
     const items = Array.isArray(rep.report_items) ? rep.report_items : (rep.items || []);
     if (itemVerdict({ item_result: overall }) === 'fail' || items.some(i => itemVerdict(i) === 'fail')) return 'fail';
+    // ผลรวมที่ไม่รู้จัก ห้ามเดาว่าผ่าน
+    if (overall && itemVerdict({ item_result: overall }) !== 'pass') return 'incomplete';
     return items.length > 0 && !openRows(rep).length ? 'pass' : 'incomplete';
   }
 
-  /** ลำดับแถวที่ยังสรุปผลไม่ได้ ใบที่มีแถวแบบนี้ห้ามแจ้งผลออกไป แม้มีแถวอื่นไม่ผ่านแล้ว */
+  /** ลำดับแถวที่ยังสรุปผลไม่ได้หรือผลไม่ครบช่อง ใบที่มีแถวแบบนี้ห้ามแจ้งผลออกไป แม้มีแถวอื่นไม่ผ่านแล้ว */
   function openRows(rep) {
     const items = Array.isArray(rep.report_items) ? rep.report_items : (rep.items || []);
     const kind = serviceKind(rep);
-    return items.map((it, i) => [it.item_no || i + 1, rowVerdict(it, kind)])
-      .filter(([, v]) => v === 'pending' || v === 'check').map(([no]) => no);
+    return items.map((it, i) => [it.item_no || i + 1, it])
+      .filter(([, it]) => ['pending', 'check'].includes(rowVerdict(it, kind)) || lacksValue(it, kind)).map(([no]) => no);
   }
+
+  /** ใบที่ยกเลิกหรือไม่รับตรวจ ลงผลไม่ได้ */
+  const canRelease = (status) => !VOID.includes(String(status || '').trim().toLowerCase());
 
   /**
    * แถวที่คนอื่นแก้ผลไปแล้วหลังจากเปิดใบ คืนเลขแถว
@@ -206,8 +227,10 @@
     const byId = (list, id) => (list || []).find(x => String(x.id) === String(id));
     return dbRows.filter(row => {
       const was = byId(opened, row.id), next = byId(saving, row.id);
-      return was && next && ['bacteria_count', 'fungus_count', 'item_result']
-        .some(k => norm(row[k]) !== norm(was[k]) && norm(row[k]) !== norm(next[k]));
+      // หน้าลงผลหลักเรียกหมายเหตุว่า notes แต่คอลัมน์จริงชื่อ remarks
+      const get = (o, k) => norm(k === 'remarks' && o.remarks === undefined ? o.notes : o[k]);
+      return was && next && ['bacteria_count', 'fungus_count', 'item_result', 'location_name', 'sample_description', 'remarks']
+        .some(k => get(row, k) !== get(was, k) && get(row, k) !== get(next, k));
     }).map(row => row.item_no);
   }
 
@@ -218,7 +241,7 @@
   }
 
   const api = { cultureFinding, cultureConflict, countValue, cultureOptions, missingResult,
-    reachesLimit, overLimit, itemVerdict, rowVerdict, reportVerdict, serviceKind, openRows, changedRows, cultureText };
+    reachesLimit, overLimit, itemVerdict, rowVerdict, reportVerdict, serviceKind, openRows, changedRows, canRelease, cultureText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);

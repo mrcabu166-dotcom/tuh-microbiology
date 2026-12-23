@@ -35,7 +35,7 @@
  */
 
 const { UUID, getStaff, readRow, publicBaseUrl } = require('../_lib/supabase.js');
-const { cultureFinding, cultureConflict, itemVerdict, rowVerdict, reportVerdict, openRows } = require('../../frontend/js/culture-result.js');
+const { cultureFinding, cultureConflict, itemVerdict, rowVerdict, reportVerdict, openRows, serviceKind } = require('../../frontend/js/culture-result.js');
 
 
 /**
@@ -564,6 +564,8 @@ module.exports = async (req, res) => {
 
     const rep = await readRow('reports', col, key, '*,report_items(*)', staff.token);
     if (!rep) return res.status(404).json({ ok: false, error: 'ไม่พบใบรายงานนี้' });
+    // ใบเก่าที่ไม่มีรหัส ให้เกณฑ์และรูปแบบตารางใช้รหัสเดียวกับตัวตัดสินผล
+    rep.service_code = serviceKind(rep) || rep.service_code;
 
     // ---------- ผู้รับมาจากใบเท่านั้น ----------
     const to = String(rep.recipient_email || '').trim();
@@ -605,7 +607,7 @@ module.exports = async (req, res) => {
       return res.status(422).json({
         ok: false,
         error: 'ยังส่งอีเมลไม่ได้ — ผลตรวจในใบนี้ยังไม่ครบ',
-        hint: (incomplete.length ? `แถวที่ยังไม่มีผล: ${incomplete.join(', ')}` : 'ยังไม่มีรายการตัวอย่าง หรือมีช่องผลที่ว่างอยู่') +
+        hint: (incomplete.length ? `แถวที่ผลยังไม่ครบ: ${incomplete.join(', ')}` : 'ยังไม่มีรายการตัวอย่าง หรือมีช่องผลที่ว่างอยู่') +
               ' — ลงผลให้ครบ บันทึก แล้วกดส่งอีกครั้ง'
       });
     }
@@ -648,13 +650,15 @@ module.exports = async (req, res) => {
     // ใบที่ยังไม่ออกผล ห้ามแสดงค่าหรือป้ายที่คีย์ค้างไว้
     const shown = waiting
       ? items.map(it => ({ ...it, bacteria_count: null, fungus_count: null, item_result: '' })) : items;
+    // หมายเหตุอาจมีผลเบื้องต้น จึงไม่ใส่ในอีเมลแจ้งรับตัวอย่าง
+    const head = waiting ? { ...rep, remarks: null } : rep;
 
     const sent = await sendMail({
       to,
       refId,
       subject,
-      html: buildHtml(rep, shown, reportUrl),
-      text: buildText(rep, shown, reportUrl),
+      html: buildHtml(head, shown, reportUrl),
+      text: buildText(head, shown, reportUrl),
       from: FROM,
       replyTo: process.env.MAIL_REPLY_TO || null
     });

@@ -3201,8 +3201,9 @@ async function loadSubmissionIntoAdminGrid(reportId) {
 }
 
 /** เติมผลปกติเฉพาะแถวที่ยังไม่ลงผล — ไม่แตะแถวที่ลงผลไว้แล้วหรือแถวที่พบเชื้อ */
-function fastPassAllGridRows() {
-  let filled = 0, skipped = 0;
+async function fastPassAllGridRows() {
+  const targets = [];
+  let skipped = 0;
   document.querySelectorAll("#admin-grid-tbody tr[data-item-idx]").forEach(tr => {
     const verdict = tr.querySelector('[data-field="item_result"]');
     const results = Array.from(tr.querySelectorAll('[data-field="bacteria_count"], [data-field="fungus_count"]'));
@@ -3211,14 +3212,31 @@ function fastPassAllGridRows() {
     // กรอกค้างไว้บางช่อง = อีกช่องอาจยังไม่ได้อ่านผล ห้ามเติมแทน
     const blank = results.filter(el => window.cultureFinding(el.value) === 'blank').length;
     if (blank && blank < results.length) { skipped++; return; }
+    targets.push([verdict, blank ? results : []]);
+  });
+
+  // ปุ่มนี้สร้างผลตรวจให้แถวที่ว่าง จึงต้องให้ผู้ลงผลยืนยันว่าอ่านผลจริงแล้ว
+  if (targets.length) {
+    const go = await Swal.fire({
+      icon: 'question',
+      title: `เติมผล "ไม่พบเชื้อ / ผ่าน" ${targets.length} แถว?`,
+      text: 'ใช้เฉพาะเมื่ออ่านผลทุกแถวที่ว่างแล้วและไม่พบเชื้อจริง',
+      showCancelButton: true,
+      confirmButtonText: 'อ่านผลแล้ว เติมให้',
+      cancelButtonText: 'กลับไปแก้',
+      confirmButtonColor: '#6c5070',
+      cancelButtonColor: '#94a3b8'
+    });
+    if (!go.isConfirmed) return;
+  }
+  targets.forEach(([verdict, results]) => {
     results.forEach(el => {
-      if (!blank) return;
       if (el.tagName === 'SELECT') el.selectedIndex = 1;
       else el.value = el.getAttribute('list') === 'culture-result-options' ? 'No growth after 3 day' : '0';
     });
     verdict.value = 'pass';
-    filled++;
   });
+  const filled = targets.length;
   Swal.fire({
     icon: filled ? 'success' : 'info',
     title: `เติมผลผ่านเกณฑ์ ${filled} แถว`,
@@ -3239,7 +3257,7 @@ async function saveGridResults(reportId, items, header, opened) {
   if (!reportId || String(reportId).startsWith('REP-')) return 'ใบนี้อยู่เฉพาะในเครื่องนี้ ยังไม่ขึ้นระบบกลาง จึงออกผลไม่ได้';
   const db = window.supabaseClient;
 
-  const { data: existing, error: readErr } = await db.from('report_items').select('id, item_no, bacteria_count, fungus_count, item_result').eq('report_id', reportId);
+  const { data: existing, error: readErr } = await db.from('report_items').select('id, item_no, location_name, sample_description, bacteria_count, fungus_count, item_result, remarks').eq('report_id', reportId);
   if (readErr) return 'อ่านรายการตัวอย่างไม่สำเร็จ: ' + readErr.message;
 
   const rows = existing || [];
@@ -3259,6 +3277,8 @@ async function saveGridResults(reportId, items, header, opened) {
     return 'มีผู้แก้ไขใบนี้หลังจากที่เปิดไว้' + (changed.length ? ` (แถวที่ ${changed.join(', ')})` : ' (สถานะใบเปลี่ยนไป)')
       + ' กรุณาจดค่าที่คีย์ แล้วเปิดใบนี้ใหม่';
   }
+
+  if (!window.canRelease(head[0].status)) return 'ใบนี้ถูกยกเลิกหรือไม่รับตรวจ จึงลงผลไม่ได้';
 
   for (const it of items) {
     const payload = {
