@@ -61,7 +61,7 @@
 
 ```env
 # ฐานข้อมูล Supabase Cloud PostgreSQL
-DATABASE_URL="postgresql://postgres.tgctyouhzsyizlosrmqh:euKpcT2ScEMIaHMW@aws-0-ap-southeast-2.pooler.supabase.com:6543/postgres"
+DATABASE_URL="postgresql://postgres.tgctyouhzsyizlosrmqh:[YOUR-PASSWORD]@aws-0-ap-southeast-2.pooler.supabase.com:6543/postgres"
 
 # Telegram Bot Token และ Chat ID (ใช้ตัวเดิมของคุณ)
 TELEGRAM_BOT_TOKEN="YOUR_TELEGRAM_BOT_TOKEN"
