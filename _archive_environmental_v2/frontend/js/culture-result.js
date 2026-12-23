@@ -27,7 +27,9 @@
     if (NONE.test(t)) return 'none';
     const m = t.match(COUNT);
     if (!m) return 'found';
-    if (['<', '≤', '<='].includes(m[1])) return 'none';
+    if (m[1] === '<') return 'none';
+    // "ไม่เกิน" นับเป็นไม่พบเชื้อเฉพาะ ≤ 1 ตามที่ห้องแล็บยืนยัน ค่าอย่าง ≤ 50 ยังเป็นจำนวน
+    if (m[1] === '≤' || m[1] === '<=') return countValue(t) <= 1 ? 'none' : 'count';
     // "> 0" แปลว่าพบเชื้อ ไม่ใช่ศูนย์
     return !m[1] && Number(m[2].replace(/,/g, '')) === 0 ? 'none' : 'count';
   }
@@ -37,6 +39,8 @@
    * ลงผลเป็นจำนวนแล้วเลือกผ่านจึงขัดกัน ถ้าห้องแล็บเปลี่ยนเป็นเกณฑ์เชิงปริมาณ ต้องแก้ที่นี่และข้อความเกณฑ์พร้อมกัน
    */
   const NAME_ONLY = ['DRG_07', 'WTS_03', 'WTO_04', 'WTM_05'];
+  // ข้อความที่เป็นปริมาณแม้ COUNT อ่านไม่ได้ เช่น 1e3 · TNTC ส่วน "1. ชื่อเชื้อ" ไม่นับ
+  const AMOUNT = /cfu|tntc|too numerous|นับไม่ได้|^\s*(<=|>=|[<>≤≥])?\s*\d[\d.,]*(\s*[x×]\s*10)?(\s*\^\s*\d+|e\+?\d+)?\s*$/i;
 
   /**
    * คืนข้อความอธิบายเมื่อผลขัดกัน หรือ '' เมื่อไม่ขัดกัน
@@ -55,7 +59,8 @@
 
     if (findings.every(f => f === 'blank')) return 'ยังไม่ได้ลงผลเพาะเชื้อ';
     // งานเหล่านี้รายงานเป็นชื่อเชื้อหรือ No growth ไม่รายงานปริมาณ
-    const amount = NAME_ONLY.includes(code) ? values.find((v, i) => findings[i] === 'count') : undefined;
+    const amount = NAME_ONLY.includes(code)
+      ? values.find((v, i) => findings[i] === 'count' || (findings[i] === 'found' && AMOUNT.test(v))) : undefined;
     if (amount !== undefined) return `ลงเป็นปริมาณ "${String(amount).trim()}" ให้ลงชื่อเชื้อหรือ No growth`;
     const at = findings.findIndex(f => f === 'found' || (f === 'count' && !failed));
     if (at !== -1 && !failed) return `ลงผลว่า "${String(values[at]).trim()}" แต่เลือก "ผ่าน"`;
@@ -257,7 +262,9 @@
   /** ข้อความผลเพาะเชื้อตามที่ลงไว้จริง ช่องว่างคือ '-' ห้ามเติมว่าไม่พบเชื้อแทน */
   function cultureText(value) {
     const f = cultureFinding(value);
-    return f === 'blank' ? '-' : (/^0+$/.test(String(value).trim()) ? 'No growth' : String(value).trim());
+    const t = String(value == null ? '' : value).trim();
+    if (f === 'blank') return '-';
+    return f === 'none' && /^(0+$|≤|<=)/.test(t) ? 'No growth' : t;
   }
 
   const api = { cultureFinding, cultureConflict, countValue, cultureOptions, missingResult,

@@ -130,7 +130,7 @@ function shownValue(v) {
   const t = String(v == null ? '' : v).trim();
   const finding = cultureFinding(t);
   if (finding === 'blank') return '';
-  if (/^0+$/.test(t)) return 'No growth';
+  if (finding === 'none' && /^(0+$|≤|<=)/.test(t)) return 'No growth';
   if (finding === 'found' && !isNotOrganismName(t)) return 'Growth — ' + t;
   return t;
 }
