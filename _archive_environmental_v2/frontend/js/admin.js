@@ -213,7 +213,7 @@ function initFormDefaultDates() {
   const wardDatalist = document.getElementById('admin-wards-datalist');
   if (wardDatalist) {
     const wards = window.MasterDB.getWards();
-    wardDatalist.innerHTML = wards.map(w => `<option value="${w}">${w}</option>`).join('');
+    wardDatalist.innerHTML = wards.map(w => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join('');
   }
 }
 
@@ -407,7 +407,7 @@ async function handleFilesUpload(fileList) {
       <div class="flex items-center gap-3">
         <i class="fas fa-file-pdf text-xl text-rose-500"></i>
         <div>
-          <div class="font-bold text-slate-800">${file.name}</div>
+          <div class="font-bold text-slate-800">${escapeHtml(file.name)}</div>
           <div class="text-[11px] text-slate-500">${window.StorageDB.formatFileSize(file.size)} • กำลังอัปโหลด...</div>
         </div>
       </div>
@@ -424,15 +424,15 @@ async function handleFilesUpload(fileList) {
         <div class="flex items-center gap-3">
           <i class="fas fa-file-pdf text-xl text-emerald-600"></i>
           <div>
-            <div class="font-bold text-slate-800">${file.name}</div>
+            <div class="font-bold text-slate-800">${escapeHtml(file.name)}</div>
             <div class="text-[11px] text-emerald-600"><i class="fas fa-check-circle"></i> อัปโหลดสำเร็จ (${window.StorageDB.formatFileSize(file.size)})</div>
           </div>
         </div>
         <div class="flex items-center gap-2">
-          <a href="${uploadResult.file_url}" target="_blank" class="p-1.5 text-slate-500 hover:text-emerald-700 transition" title="เปิดดูไฟล์">
+          <a href="${escapeHtml(safeUrl(uploadResult.file_url))}" target="_blank" class="p-1.5 text-slate-500 hover:text-emerald-700 transition" title="เปิดดูไฟล์">
             <i class="fas fa-external-link-alt"></i>
           </a>
-          <button type="button" onclick="removeAttachment('${uploadResult.file_path}', '${tempId}')" class="p-1.5 text-slate-400 hover:text-rose-600 transition" title="ลบไฟล์">
+          <button type="button" onclick="removeAttachment(${jsArg(uploadResult.file_path)}, ${jsArg(tempId)})" class="p-1.5 text-slate-400 hover:text-rose-600 transition" title="ลบไฟล์">
             <i class="fas fa-trash"></i>
           </button>
         </div>
@@ -440,7 +440,7 @@ async function handleFilesUpload(fileList) {
     } catch (err) {
       fileCard.innerHTML = `
         <div class="text-rose-600 text-xs flex items-center justify-between w-full">
-          <span>❌ ${file.name}: ${err.message}</span>
+          <span>❌ ${escapeHtml(file.name)}: ${escapeHtml(err.message)}</span>
           <button onclick="this.parentElement.parentElement.remove()" class="text-slate-400 hover:text-slate-700">ปิด</button>
         </div>
       `;
@@ -544,12 +544,11 @@ async function saveReportHandler(e) {
     if (error) throw error;
 
     // ส่งการแจ้งเตือน LINE / Discord / Telegram
+    let notified = false;
     if (shouldNotify) {
       try {
-        await window.NotifyService.sendReportNotification({
-          ...reportHeader,
-          id: savedReport?.id || subNo
-        });
+        const sent = await window.NotifyService.notify('result', savedReport?.id);
+        notified = sent.success;
       } catch (notifyErr) {
         console.warn('Notification warning:', notifyErr);
       }
@@ -560,9 +559,9 @@ async function saveReportHandler(e) {
       title: 'บันทึกรายงานผลตรวจเรียบร้อย!',
       html: `
         <div class="text-xs text-slate-600 space-y-2">
-          <div>เลขที่เอกสาร: <strong class="font-mono text-emerald-700">${subNo}</strong></div>
-          <div>บริการ: <strong>${srvObj.name}</strong></div>
-          ${shouldNotify ? '<div class="text-emerald-600 font-semibold"><i class="fas fa-bell mr-1"></i> ส่งการแจ้งเตือนเรียบร้อยแล้ว</div>' : ''}
+          <div>เลขที่เอกสาร: <strong class="font-mono text-emerald-700">${escapeHtml(subNo)}</strong></div>
+          <div>บริการ: <strong>${escapeHtml(srvObj.name)}</strong></div>
+          ${!shouldNotify ? '' : notified ? '<div class="text-emerald-600 font-semibold"><i class="fas fa-bell mr-1"></i> ส่งการแจ้งเตือนเรียบร้อยแล้ว</div>' : '<div class="text-amber-600 font-semibold">บันทึกแล้ว แต่ส่งการแจ้งเตือนไม่สำเร็จ</div>'}
         </div>
       `,
       confirmButtonColor: '#059669',
@@ -638,13 +637,13 @@ async function loadReportsTable() {
     return `
       <tr class="border-b border-slate-100 hover:bg-slate-50 transition text-xs">
         <td class="p-3 font-mono font-bold text-slate-800">
-          <a href="report_view.html?id=${r.id || r.submission_no}" target="_blank" class="text-emerald-700 hover:underline">
-            ${r.submission_no}
+          <a href="report_view.html?id=${encodeURIComponent(r.id || r.submission_no)}" target="_blank" class="text-emerald-700 hover:underline">
+            ${escapeHtml(r.submission_no)}
           </a>
         </td>
-        <td class="p-3 font-semibold text-slate-700">${r.service_name}</td>
-        <td class="p-3 text-slate-600">${r.department} ${r.ward_room ? `<span class="text-slate-400">(${r.ward_room})</span>` : ''}</td>
-        <td class="p-3 text-slate-500">${r.reported_date}</td>
+        <td class="p-3 font-semibold text-slate-700">${escapeHtml(r.service_name)}</td>
+        <td class="p-3 text-slate-600">${escapeHtml(r.department)} ${r.ward_room ? `<span class="text-slate-400">(${escapeHtml(r.ward_room)})</span>` : ''}</td>
+        <td class="p-3 text-slate-500">${escapeHtml(r.reported_date)}</td>
         <td class="p-3">
           <span class="inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-full text-[11px] ${isPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
             <i class="fas ${isPass ? 'fa-check-circle' : 'fa-exclamation-circle'}"></i>
@@ -652,21 +651,21 @@ async function loadReportsTable() {
           </span>
         </td>
         <td class="p-3 text-center">
-          ${r.report_pdf_url ? `
-            <a href="${r.report_pdf_url}" target="_blank" class="text-rose-600 hover:text-rose-800 font-semibold" title="ดาวน์โหลดไฟล์ PDF">
+          ${safeUrl(r.report_pdf_url) ? `
+            <a href="${escapeHtml(safeUrl(r.report_pdf_url))}" target="_blank" class="text-rose-600 hover:text-rose-800 font-semibold" title="ดาวน์โหลดไฟล์ PDF">
               <i class="fas fa-file-pdf text-base"></i>
             </a>
           ` : `
-            <a href="report_view.html?id=${r.id || r.submission_no}" target="_blank" class="text-slate-400 hover:text-emerald-700" title="ดูใบรายงานผล">
+            <a href="report_view.html?id=${encodeURIComponent(r.id || r.submission_no)}" target="_blank" class="text-slate-400 hover:text-emerald-700" title="ดูใบรายงานผล">
               <i class="fas fa-print text-base"></i>
             </a>
           `}
         </td>
         <td class="p-3 text-right space-x-1">
-          <a href="report_view.html?id=${r.id || r.submission_no}" target="_blank" class="inline-flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold px-2 py-1 rounded text-[11px] border border-emerald-200 transition" title="ดูรายงานผลและพิมพ์">
+          <a href="report_view.html?id=${encodeURIComponent(r.id || r.submission_no)}" target="_blank" class="inline-flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold px-2 py-1 rounded text-[11px] border border-emerald-200 transition" title="ดูรายงานผลและพิมพ์">
             <i class="fas fa-file-lines"></i> <span>ดูผลตรวจ</span>
           </a>
-          <button onclick="deleteReportConfirm('${r.id || r.submission_no}')" class="p-1 text-slate-400 hover:text-rose-600" title="ลบรายงานถาวร (กู้คืนไม่ได้)">
+          <button onclick="deleteReportConfirm(${jsArg(r.id || r.submission_no)})" class="p-1 text-slate-400 hover:text-rose-600" title="ลบรายงานถาวร (กู้คืนไม่ได้)">
             <i class="fas fa-trash"></i>
           </button>
         </td>
@@ -729,21 +728,21 @@ async function loadBookingsManagerTable() {
 
   tbody.innerHTML = bookings.map((b, idx) => `
     <tr class="border-b border-slate-100 hover:bg-slate-50 transition text-xs">
-      <td class="p-3 font-bold text-slate-800">${b.booking_date}</td>
-      <td class="p-3 font-semibold text-emerald-800">${b.service_name}</td>
-      <td class="p-3 text-slate-700">${b.department}</td>
-      <td class="p-3 text-slate-600">${b.sender_name} <span class="text-slate-400 font-mono">(${b.contact_number})</span></td>
-      <td class="p-3 text-center font-bold text-slate-800">${b.sample_count} ชิ้น</td>
+      <td class="p-3 font-bold text-slate-800">${escapeHtml(b.booking_date)}</td>
+      <td class="p-3 font-semibold text-emerald-800">${escapeHtml(b.service_name)}</td>
+      <td class="p-3 text-slate-700">${escapeHtml(b.department)}</td>
+      <td class="p-3 text-slate-600">${escapeHtml(b.sender_name)} <span class="text-slate-400 font-mono">(${escapeHtml(b.contact_number)})</span></td>
+      <td class="p-3 text-center font-bold text-slate-800">${escapeHtml(b.sample_count)} ชิ้น</td>
       <td class="p-3 text-center">
         <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${b.status === 'confirmed' ? 'bg-emerald-100 text-emerald-800' : b.status === 'completed' ? 'bg-blue-100 text-blue-800' : 'bg-rose-100 text-rose-800'}">
-          ${b.status}
+          ${escapeHtml(b.status)}
         </span>
       </td>
       <td class="p-3 text-right space-x-1">
-        <button onclick="convertBookingToReport('${b.id}')" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold px-2 py-1 rounded text-[11px] border border-emerald-200 transition" title="เปิดแบบฟอร์มส่งตรวจโดยเติมข้อมูลจากคิวนี้ให้">
+        <button onclick="convertBookingToReport(${jsArg(b.id)})" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold px-2 py-1 rounded text-[11px] border border-emerald-200 transition" title="เปิดแบบฟอร์มส่งตรวจโดยเติมข้อมูลจากคิวนี้ให้">
           <i class="fas fa-file-signature mr-0.5"></i> สร้างรายการตรวจ
         </button>
-        <button onclick="deleteBookingConfirm('${b.id}')" class="p-1 text-slate-400 hover:text-rose-600" title="ยกเลิกคิวจอง">
+        <button onclick="deleteBookingConfirm(${jsArg(b.id)})" class="p-1 text-slate-400 hover:text-rose-600" title="ยกเลิกคิวจอง">
           <i class="fas fa-trash"></i>
         </button>
       </td>

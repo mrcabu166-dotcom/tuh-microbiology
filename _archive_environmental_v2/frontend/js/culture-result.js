@@ -45,7 +45,44 @@
     return '';
   }
 
-  const api = { cultureFinding, cultureConflict };
+  /**
+   * จำนวนโคโลนีเป็นตัวเลข ใช้เทียบเกณฑ์ เช่น "1,200" -> 1200 · "2 x 10^3" -> 2000
+   * TNTC (มากจนนับไม่ได้) -> Infinity · ว่างหรืออ่านไม่ออก -> NaN
+   */
+  function countValue(value) {
+    const t = String(value == null ? '' : value).trim();
+    if (/^(tntc|too numerous|นับไม่ได้)/i.test(t)) return Infinity;
+    const m = t.match(COUNT);
+    if (!m) return NaN;
+    const base = Number(m[2].replace(/,/g, ''));
+    const power = m[4] ? Number(m[4].replace(/\D/g, '')) : (m[3] ? 1 : null);
+    const n = power === null ? base : (m[3] ? base * Math.pow(10, power) : Math.pow(base, power));
+    // "< 500" ยังไม่ถึง 500
+    return m[1] === '<' ? n - Math.min(1, n) / 2 : n;
+  }
+
+  /**
+   * ตัวเลือกของช่อง Growth / No growth
+   * ค่าที่ยังว่างเริ่มที่ "ยังไม่ลงผล" ห้ามเดาว่าไม่พบเชื้อ
+   * ค่าเดิมที่ไม่ตรงตัวเลือก (เช่น < 10^2 CFU/g) เก็บไว้เป็นตัวเลือกของตัวเอง เปิดใบซ้ำแล้วค่าไม่หาย
+   */
+  function cultureOptions(type, value) {
+    const v = String(value == null ? '' : value).trim();
+    const known = type === 'negative' ? ['ไม่พบเชื้อ', 'พบเชื้อ'] : ['No growth', 'Growth'];
+    const current = v === '-' ? '' : (known.find(k => k.toLowerCase() === v.toLowerCase()) || v);
+    const list = [['', '— ยังไม่ลงผล —'], [known[0], '✅ ' + known[0]], [known[1], '⚠️ ' + known[1]]];
+    if (current && !known.includes(current)) list.push([current, current + ' (ค่าเดิม)']);
+    return list.map(([val, label]) => ({ value: val, label, selected: val === current }));
+  }
+
+  /** ช่องที่ยังไม่ได้กรอกของหนึ่งแถว คืนข้อความ หรือ '' เมื่อครบ */
+  function missingResult(item, fields) {
+    const blank = fields.filter(f => cultureFinding(item[f.key]) === 'blank').map(f => f.label);
+    if (blank.length) return 'ยังไม่ลงผลช่อง ' + blank.join(', ');
+    return item.item_result === 'pass' || item.item_result === 'fail' ? '' : 'ยังไม่ได้เลือกผ่าน/ตกเกณฑ์';
+  }
+
+  const api = { cultureFinding, cultureConflict, countValue, cultureOptions, missingResult };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);

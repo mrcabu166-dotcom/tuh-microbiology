@@ -63,13 +63,6 @@ const LIFF_CONFIG = {
     pictureUrl: ''
   },
 
-  /** ปลายทาง proxy ฝั่งเซิร์ฟเวอร์สำหรับส่ง LINE Flex Message เข้ากลุ่มห้องแล็บ */
-  notifyEndpoints: [
-    '/api/notify/broadcast',
-    '/.netlify/functions/notify',
-    'http://127.0.0.1:8001/api/notify/broadcast'
-  ],
-
   /** วันที่ห้องปฏิบัติการเปิดรับสิ่งส่งตรวจ (0=อาทิตย์ ... 6=เสาร์) — จันทร์ถึงพุธ */
   openWeekdays: [1, 2, 3],
 

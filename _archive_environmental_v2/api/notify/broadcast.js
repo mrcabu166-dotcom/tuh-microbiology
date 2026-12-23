@@ -43,15 +43,71 @@
 const LINE_EVENTS = ['booking'];
 
 
-/** LINE รับได้เฉพาะ plain text -> ตัด HTML tag ของ Telegram ทิ้ง และจำกัดความยาว */
-function toPlainText(html) {
-  return String(html || '')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<[^>]*>/g, '')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .slice(0, 4900);
+const { UUID, getStaff, readRow, publicBaseUrl } = require('../_lib/supabase.js');
+const { SERVICES } = require('../line/services.js');
+
+/** แจ้งได้เฉพาะรายการที่เพิ่งบันทึก กันการยิงซ้ำด้วยเลขรายการเก่า */
+const FRESH_MS = 15 * 60 * 1000;
+/** กันส่งซ้ำจากการกดซ้ำ (จำได้เท่าที่ instance นี้ยังอยู่) */
+const sentRecently = new Map();
+const OPEN_STATUSES = ['draft', 'pending', 'waiting_for_testing', 'in_progress', 'received', 'submitted'];
+
+const esc = (v) => String(v == null || v === '' ? '-' : v)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').slice(0, 300);
+
+/** 2026-12-23 -> 23 ธ.ค. 2569 */
+function thaiDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  const M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  return m ? `${Number(m[3])} ${M[m[2] - 1]} ${Number(m[1]) + 543}` : '-';
+}
+
+/** สร้างข้อความจากแถวจริงในฐานข้อมูล ผู้เรียกกำหนดข้อความเองไม่ได้ */
+function buildMessage(event, row) {
+  const svc = SERVICES.find(s => s.code === row.service_code) || {};
+  const service = `${svc.icon || '🔬'} ${svc.label || row.service_code || ''} ${svc.name || row.service_name || ''}`.trim();
+  const base = publicBaseUrl();
+  let head, title, rows, link, linkLabel;
+
+  if (event === 'booking') {
+    head = '📅 มีการจองคิวส่งตรวจใหม่'; title = service;
+    rows = [['วันที่นัดหมาย', thaiDate(row.booking_date)], ['หน่วยงาน', row.department], ['ผู้จอง', row.sender_name],
+      ['ผ่าน LINE', row.line_display_name], ['เบอร์ติดต่อ', row.contact_number],
+      ['จำนวนตัวอย่าง', `${row.sample_count || 1} ตัวอย่าง`], ['หมายเหตุ', row.notes]];
+    link = '/workflow'; linkLabel = 'เปิดระบบส่งตรวจ';
+  } else if (event === 'submission') {
+    head = '📥 รับสิ่งส่งตรวจเข้าระบบแล้ว'; title = row.submission_no;
+    rows = [['บริการ', service], ['หน่วยงาน', row.department], ['จุดเก็บตัวอย่าง', row.ward_room],
+      ['วันที่เก็บ', thaiDate(row.sampling_date)], ['จำนวนรายการ', `${(row.report_items || []).length} รายการ`],
+      ['สถานะ', '⏳ รอตรวจ'], ['ผู้ส่งผ่าน LINE', row.line_display_name]];
+    link = '/liff/admin'; linkLabel = 'ลงผลตรวจ (เจ้าหน้าที่)';
+  } else {
+    const fail = String(row.overall_result).toLowerCase() === 'fail'
+      || (row.report_items || []).some(i => String(i.item_result).toLowerCase() === 'fail');
+    head = fail ? '⚠️ ผลตรวจออกแล้ว — พบเชื้อ / ตกเกณฑ์' : '✅ ผลตรวจออกแล้ว — ผ่านเกณฑ์'; title = row.submission_no;
+    rows = [['บริการ', service], ['หน่วยงาน', row.department], ['สถานที่', row.ward_room],
+      ['วันที่ออกผล', thaiDate(row.reported_date)], ['รายการที่ตรวจ', `${(row.report_items || []).length} รายการ`],
+      ['ผู้รายงานผล', row.reporter_name], ['ข้อคิดเห็น', row.remarks]];
+    link = '/report_view?id=' + encodeURIComponent(row.submission_no || row.id); linkLabel = 'เปิดใบรายงานผล';
+  }
+
+  const url = base ? base + link : '';
+  const text = [`🏥 <b>${head}</b>`, `<b>${esc(title)}</b>`, '━━━━━━━━━━━━━━',
+    ...rows.map(([k, v]) => `<b>${k}:</b> ${esc(v)}`), ...(url ? ['━━━━━━━━━━━━━━', `${linkLabel}: ${esc(url)}`] : [])].join('\n');
+
+  const cell = (t, extra) => ({ type: 'text', text: String(t == null || t === '' ? '-' : t).slice(0, 300), size: 'sm', ...extra });
+  const bubble = {
+    type: 'bubble',
+    header: { type: 'box', layout: 'vertical', backgroundColor: '#6c5070',
+      contents: [cell(head, { color: '#ffffff', weight: 'bold', wrap: true })] },
+    body: { type: 'box', layout: 'vertical', spacing: 'sm',
+      contents: [cell(title, { weight: 'bold', size: 'md', wrap: true }), { type: 'separator', margin: 'md' },
+        ...rows.map(([k, v]) => ({ type: 'box', layout: 'baseline', spacing: 'sm',
+          contents: [cell(k, { color: '#9aa0a6', flex: 4 }), cell(v, { color: '#333333', flex: 7, wrap: true })] }))] }
+  };
+  if (url) bubble.footer = { type: 'box', layout: 'vertical',
+    contents: [{ type: 'button', style: 'primary', height: 'sm', color: '#6c5070', action: { type: 'uri', label: linkLabel, uri: url } }] };
+  return { text, flex: { type: 'flex', altText: `${head} ${title}`.slice(0, 400), contents: bubble } };
 }
 
 async function pushTelegram(text, token, chatId) {
@@ -71,30 +127,15 @@ async function pushTelegram(text, token, chatId) {
   }
 }
 
-/**
- * ตรวจว่า payload ที่ส่งมาเป็น Flex Message ที่ใช้ได้จริงหรือไม่
- * ถ้ารูปแบบผิด LINE จะตอบ 400 แล้วข้อความหายทั้งใบ จึงต้องถอยไปส่งเป็น text แทน
- */
-function isValidFlex(flex) {
-  return !!(flex && flex.type === 'flex' && typeof flex.altText === 'string' && flex.altText.trim()
-    && flex.contents && (flex.contents.type === 'bubble' || flex.contents.type === 'carousel'));
-}
-
-async function pushLine(text, token, groupId, flex) {
+async function pushLine(token, groupId, flex) {
   if (!token || !groupId) {
     return { channel: 'LINE', ok: false, skipped: true, error: 'ยังไม่ได้ตั้งค่า LINE Token / Group ID' };
   }
   try {
-    // ถ้า frontend ส่ง Flex Message มา ให้ส่งเป็นการ์ด ไม่งั้นส่งข้อความธรรมดา
-    // altText = ข้อความสำรองที่โชว์ในรายการแชทและอุปกรณ์ที่แสดงการ์ดไม่ได้
-    const message = isValidFlex(flex)
-      ? { type: 'flex', altText: String(flex.altText).slice(0, 400), contents: flex.contents }
-      : { type: 'text', text: toPlainText(text) };
-
     const res = await fetch('https://api.line.me/v2/bot/message/push', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ to: groupId, messages: [message] })
+      body: JSON.stringify({ to: groupId, messages: [flex] })
     });
 
     // LINE ตอบ 200 พร้อม body ว่างเมื่อสำเร็จ / ตอบ JSON ที่มี message เมื่อผิดพลาด
@@ -110,11 +151,7 @@ async function pushLine(text, token, groupId, flex) {
 }
 
 module.exports = async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
-
-  if (req.method === 'OPTIONS') return res.status(204).end();
+  // ไม่เปิด CORS โดยตั้งใจ — ผู้เรียกมีแต่หน้าเว็บบนโดเมนเดียวกัน
 
   // GET = health check ใช้ตรวจว่า proxy ออนไลน์หรือยัง (ไม่ส่งข้อความจริง)
   if (req.method === 'GET') {
@@ -131,10 +168,46 @@ module.exports = async function handler(req, res) {
   }
   body = body || {};
 
-  const text = body.text;
-  if (!text || !String(text).trim()) {
-    return res.status(400).json({ success: false, error: 'ต้องระบุฟิลด์ text' });
+  // รับแค่ "เหตุการณ์อะไร ของรายการไหน" ไม่รับข้อความ
+  // endpoint นี้เปิดสาธารณะ ถ้ารับข้อความ ใครก็ส่งอะไรเข้ากลุ่มห้องแล็บในนามระบบได้
+  const event = String(body.event || '').toLowerCase();
+  const id = String(body.id || '');
+  if (!['booking', 'submission', 'result'].includes(event) || !UUID.test(id)) {
+    return res.status(400).json({ success: false, error: 'ต้องระบุ event (booking/submission/result) และ id ของรายการ' });
   }
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_ANON_KEY) {
+    return res.status(503).json({ success: false, error: 'ยังไม่ได้ตั้งค่า SUPABASE_URL / SUPABASE_ANON_KEY' });
+  }
+
+  let row;
+  try {
+    // จองคิวและส่งตรวจทำได้โดยไม่ล็อกอิน (ผ่าน LINE) ส่วนผลตรวจต้องเป็นเจ้าหน้าที่เท่านั้น
+    const staff = event === 'result' ? await getStaff(req) : null;
+    if (event === 'result' && !staff) {
+      return res.status(401).json({ success: false, error: 'ต้องเข้าสู่ระบบเจ้าหน้าที่ก่อนแจ้งผล' });
+    }
+    row = event === 'booking'
+      ? await readRow('bookings', 'id', id, 'id,created_at,booking_date,service_code,service_name,department,sender_name,contact_number,sample_count,notes,status,line_display_name')
+      : await readRow('reports', 'id', id, 'id,created_at,updated_at,submission_no,service_code,service_name,department,ward_room,sampling_date,reported_date,reporter_name,overall_result,status,remarks,line_display_name,report_items(item_result)', staff && staff.token);
+  } catch (err) {
+    console.error('[broadcast]', err);
+    return res.status(502).json({ success: false, error: 'อ่านข้อมูลรายการไม่สำเร็จ' });
+  }
+  if (!row) return res.status(404).json({ success: false, error: 'ไม่พบรายการนี้' });
+
+  const status = String(row.status || '').toLowerCase();
+  const fresh = Math.abs(Date.now() - Date.parse(row.created_at)) < FRESH_MS;
+  const allowed = event === 'result' ? ['completed', 'tested'].includes(status)
+    : fresh && (event === 'booking' ? status !== 'cancelled' : OPEN_STATUSES.includes(status));
+  if (!allowed) return res.status(409).json({ success: false, error: 'รายการนี้ไม่อยู่ในสถานะที่ต้องแจ้งเตือน' });
+
+  const key = event + ':' + id;
+  for (const [k, at] of sentRecently) if (Date.now() - at > FRESH_MS) sentRecently.delete(k);
+  if (event !== 'result' && sentRecently.has(key)) {
+    return res.status(409).json({ success: false, error: 'รายการนี้แจ้งเตือนไปแล้ว' });
+  }
+
+  const { text, flex } = buildMessage(event, row);
 
   // ปลายทางมาจาก Environment Variables เท่านั้น
   // เดิมรับ token จาก request body ได้ด้วย แต่ไม่มีผู้เรียกรายไหนส่งมา
@@ -144,21 +217,16 @@ module.exports = async function handler(req, res) {
   const lineToken = process.env.LINE_NOTIFY_TOKEN;
   const lineGroup = process.env.LINE_NOTIFY_GROUP_ID;
 
-  // ชนิดเหตุการณ์ตัดสินว่าจะส่งเข้า LINE ด้วยหรือไม่
-  // ตัดสินที่เซิร์ฟเวอร์ ไม่ปล่อยให้ฝั่งเบราว์เซอร์กำหนดเอง
-  // ถ้าไม่ระบุมา ถือว่าไม่ใช่การจอง -> Telegram อย่างเดียว
-  const event = String(body.event || 'other').toLowerCase();
-  const lineWanted = LINE_EVENTS.includes(event);
-
-  // body.flex = Flex Message จาก LIFF (frontend/liff/js/liff-flex.js)
-  // Telegram ไม่รองรับการ์ด จึงใช้ text เสมอ ส่วน LINE จะได้การ์ดถ้าส่ง flex มา
-  const jobs = [pushTelegram(String(text), tgToken, tgChat)];
-  jobs.push(lineWanted
-    ? pushLine(String(text), lineToken, lineGroup, body.flex)
-    : Promise.resolve({ channel: 'LINE', ok: false, skipped: true,
-        error: 'ข้ามตามนโยบาย — LINE แจ้งเตือนเฉพาะการจองคิว (event=' + event + ')' }));
+  // เซิร์ฟเวอร์เป็นผู้ตัดสินว่าเหตุการณ์ไหนเข้า LINE
+  const jobs = [
+    pushTelegram(text, tgToken, tgChat),
+    LINE_EVENTS.includes(event) ? pushLine(lineToken, lineGroup, flex)
+      : Promise.resolve({ channel: 'LINE', ok: false, skipped: true,
+          error: 'ข้ามตามนโยบาย — LINE แจ้งเตือนเฉพาะการจองคิว (event=' + event + ')' })
+  ];
 
   const results = await Promise.all(jobs);
+  if (results.some(r => r.ok)) sentRecently.set(key, Date.now());
 
   return res.status(200).json({
     success: results.some(r => r.ok),

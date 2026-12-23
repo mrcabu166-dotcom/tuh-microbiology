@@ -227,8 +227,8 @@
 
   <!-- JS Dependencies -->
   <script src="js/supabase-config.js"></script>
-  <script src="js/auth.js"></script>
-  <script src="js/db.js"></script>
+  <script src="js/auth.js?v=20261223b"></script>
+  <script src="js/db.js?v=20261223b"></script>
   <script>
     document.addEventListener('DOMContentLoaded', async () => {
       // ==========================================================================
@@ -332,7 +332,7 @@
           <div class="max-w-md mx-auto mt-24 bg-white rounded-2xl shadow-lg border border-slate-200 p-8 text-center font-sans">
             <i class="fas fa-folder-open text-3xl text-amber-500 mb-3"></i>
             <h3 class="font-bold text-slate-800 text-base mb-1">ไม่พบใบรายงานผลนี้ในฐานข้อมูล</h3>
-            <p class="text-xs text-slate-500 mb-1">รหัสที่ค้นหา: <span class="font-mono text-slate-700">${reportId}</span></p>
+            <p class="text-xs text-slate-500 mb-1">รหัสที่ค้นหา: <span class="font-mono text-slate-700">${escapeHtml(reportId)}</span></p>
             <p class="text-[11px] text-slate-400 mb-4">ระบบแสดงเฉพาะข้อมูลจริงจากฐานข้อมูล Supabase เท่านั้น</p>
             <a href="workflow.html?tab=reports" class="inline-flex items-center gap-1.5 bg-emerald-700 text-white text-xs font-bold px-4 py-2 rounded-xl">
               <i class="fas fa-arrow-left"></i> กลับหน้ารายงานผล
@@ -455,9 +455,9 @@
       }
 
       // Attached PDF
-      if (rep.report_pdf_url) {
+      if (safeUrl(rep.report_pdf_url)) {
         const downloadBtn = document.getElementById('download-attached-pdf-btn');
-        downloadBtn.href = rep.report_pdf_url;
+        downloadBtn.href = safeUrl(rep.report_pdf_url);
         downloadBtn.classList.remove('hidden');
       }
 
@@ -504,18 +504,18 @@
           metaBox.className = 'bg-white rounded-2xl p-4 border border-slate-200 text-xs mb-6';
           metaBox.innerHTML = `
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-6 gap-y-3 text-xs md:text-sm">
-              <div class="flex flex-col"><span class="text-slate-500 text-xs">วันที่รับตัวอย่าง</span><strong class="text-slate-800 mt-0.5">${rep.receipt_date || rep.sampling_date || '-'}</strong></div>
-              <div class="flex flex-col"><span class="text-slate-500 text-xs">วันที่วิเคราะห์</span><strong class="text-slate-800 mt-0.5">${rep.analysis_date || rep.sampling_date || '-'}</strong></div>
-              <div class="flex flex-col"><span class="text-slate-500 text-xs">Lot No.</span><strong class="text-slate-800 mt-0.5">${rep.lot_no || '-'}</strong></div>
-              <div class="flex flex-col"><span class="text-slate-500 text-xs">ผลิตเมื่อวันที่</span><strong class="text-slate-800 mt-0.5">${rep.production_date || '-'}</strong></div>
-              <div class="flex flex-col sm:col-span-2 md:col-span-3 lg:col-span-4"><span class="text-slate-500 text-xs">ยาเตรียม / ประเภท</span><strong class="text-slate-800 mt-0.5 text-base">${rep.prepared_medicine || rep.ward_room || (items[0] && items[0].drug_name) || '-'}</strong></div>
-              <div class="flex flex-col"><span class="text-slate-500 text-xs">ปริมาณ (ml)</span><strong class="text-slate-800 mt-0.5">${rep.volume || '-'}</strong></div>
-              <div class="flex flex-col"><span class="text-slate-500 text-xs">จำนวน (Sample)</span><strong class="text-slate-800 mt-0.5">${rep.sample_count || items.length || '-'}</strong></div>
-              <div class="flex flex-col"><span class="text-slate-500 text-xs">วันที่ส่งตรวจ</span><strong class="text-slate-800 mt-0.5">${rep.sampling_date || '-'}</strong></div>
+              <div class="flex flex-col"><span class="text-slate-500 text-xs">วันที่รับตัวอย่าง</span><strong class="text-slate-800 mt-0.5">${escapeHtml(rep.receipt_date || rep.sampling_date || '-')}</strong></div>
+              <div class="flex flex-col"><span class="text-slate-500 text-xs">วันที่วิเคราะห์</span><strong class="text-slate-800 mt-0.5">${escapeHtml(rep.analysis_date || rep.sampling_date || '-')}</strong></div>
+              <div class="flex flex-col"><span class="text-slate-500 text-xs">Lot No.</span><strong class="text-slate-800 mt-0.5">${escapeHtml(rep.lot_no || '-')}</strong></div>
+              <div class="flex flex-col"><span class="text-slate-500 text-xs">ผลิตเมื่อวันที่</span><strong class="text-slate-800 mt-0.5">${escapeHtml(rep.production_date || '-')}</strong></div>
+              <div class="flex flex-col sm:col-span-2 md:col-span-3 lg:col-span-4"><span class="text-slate-500 text-xs">ยาเตรียม / ประเภท</span><strong class="text-slate-800 mt-0.5 text-base">${escapeHtml(rep.prepared_medicine || rep.ward_room || (items[0] && items[0].drug_name) || '-')}</strong></div>
+              <div class="flex flex-col"><span class="text-slate-500 text-xs">ปริมาณ (ml)</span><strong class="text-slate-800 mt-0.5">${escapeHtml(rep.volume || '-')}</strong></div>
+              <div class="flex flex-col"><span class="text-slate-500 text-xs">จำนวน (Sample)</span><strong class="text-slate-800 mt-0.5">${escapeHtml(rep.sample_count || items.length || '-')}</strong></div>
+              <div class="flex flex-col"><span class="text-slate-500 text-xs">วันที่ส่งตรวจ</span><strong class="text-slate-800 mt-0.5">${escapeHtml(rep.sampling_date || '-')}</strong></div>
               <div class="flex flex-col sm:col-span-2 md:col-span-3 lg:col-span-4 border-t border-slate-200 pt-2 mt-1">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div><span class="text-slate-500 text-xs block">ผู้ส่งตรวจ</span><strong class="text-slate-800 mt-0.5">${rep.sender_name || rep.operator_name || '-'}</strong></div>
-                  <div><span class="text-slate-500 text-xs block">หน่วยงานส่งตรวจ</span><strong class="text-slate-800 mt-0.5">${rep.department || '-'}</strong></div>
+                  <div><span class="text-slate-500 text-xs block">ผู้ส่งตรวจ</span><strong class="text-slate-800 mt-0.5">${escapeHtml(rep.sender_name || rep.operator_name || '-')}</strong></div>
+                  <div><span class="text-slate-500 text-xs block">หน่วยงานส่งตรวจ</span><strong class="text-slate-800 mt-0.5">${escapeHtml(rep.department || '-')}</strong></div>
                 </div>
               </div>
             </div>
@@ -564,9 +564,9 @@
             return `
               <tr class="hover:bg-slate-50 border-b border-slate-200 text-xs align-top">
                 <td class="border border-slate-300 p-2.5 text-center text-slate-500 bg-slate-50/50 font-bold">${idx + 1}</td>
-                <td class="border border-slate-300 p-2.5 font-bold text-slate-800">${drugName}</td>
-                <td class="border border-slate-300 p-2.5 text-center font-mono font-bold ${itPass ? 'text-emerald-700 bg-emerald-50/20' : 'text-rose-700 bg-rose-50/20'}">${cultureResult}</td>
-                <td class="border border-slate-300 p-2.5 text-center font-mono text-slate-600">${notes}</td>
+                <td class="border border-slate-300 p-2.5 font-bold text-slate-800">${escapeHtml(drugName)}</td>
+                <td class="border border-slate-300 p-2.5 text-center font-mono font-bold ${itPass ? 'text-emerald-700 bg-emerald-50/20' : 'text-rose-700 bg-rose-50/20'}">${escapeHtml(cultureResult)}</td>
+                <td class="border border-slate-300 p-2.5 text-center font-mono text-slate-600">${escapeHtml(notes)}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
                   <span class="inline-block px-2.5 py-0.5 rounded text-[11px] font-bold ${itWaiting ? 'bg-amber-100 text-amber-800' : (itPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
                     ${itWaiting ? 'รอตรวจ' : (itPass ? 'ผ่าน' : 'ไม่ผ่าน')}
@@ -590,12 +590,12 @@
           metaBox.className = 'bg-white rounded-2xl p-4 border border-slate-200 text-xs mb-6';
           metaBox.innerHTML = `
             <div class="grid grid-cols-2 gap-x-8 gap-y-2 text-xs md:text-sm">
-              <div><strong>วันที่เตรียม:</strong> <span class="font-normal text-slate-800">${rep.preparation_date || '-'}</span></div>
-              <div><strong>วันที่สุ่มตรวจ:</strong> <span class="font-normal text-slate-800">${rep.sampling_date || '-'}</span></div>
-              <div><strong>วันที่ส่งตรวจ:</strong> <span class="font-normal text-slate-800">${rep.sampling_date || '-'}</span></div>
-              <div><strong>วันที่รายงาน:</strong> <span class="font-normal text-slate-800">${rep.reported_date || '-'}</span></div>
-              <div><strong>ผู้ปฏิบัติงาน:</strong> <span class="font-normal text-slate-800 font-semibold">${rep.operator_name || '-'}</span></div>
-              <div><strong>หน่วยงานส่งตรวจ:</strong> <span class="font-normal text-slate-800 font-semibold">${rep.department || '-'}</span></div>
+              <div><strong>วันที่เตรียม:</strong> <span class="font-normal text-slate-800">${escapeHtml(rep.preparation_date || '-')}</span></div>
+              <div><strong>วันที่สุ่มตรวจ:</strong> <span class="font-normal text-slate-800">${escapeHtml(rep.sampling_date || '-')}</span></div>
+              <div><strong>วันที่ส่งตรวจ:</strong> <span class="font-normal text-slate-800">${escapeHtml(rep.sampling_date || '-')}</span></div>
+              <div><strong>วันที่รายงาน:</strong> <span class="font-normal text-slate-800">${escapeHtml(rep.reported_date || '-')}</span></div>
+              <div><strong>ผู้ปฏิบัติงาน:</strong> <span class="font-normal text-slate-800 font-semibold">${escapeHtml(rep.operator_name || '-')}</span></div>
+              <div><strong>หน่วยงานส่งตรวจ:</strong> <span class="font-normal text-slate-800 font-semibold">${escapeHtml(rep.department || '-')}</span></div>
             </div>
           `;
         }
@@ -641,9 +641,9 @@
             return `
               <tr class="hover:bg-slate-50 border-b border-slate-200 text-xs align-top">
                 <td class="border border-slate-300 p-2.5 text-center text-slate-500 bg-slate-50/50 font-bold">${idx + 1}</td>
-                <td class="border border-slate-300 p-2.5 text-center font-bold text-slate-800">${drugName}</td>
-                <td class="border border-slate-300 p-2.5 text-center font-bold font-mono ${itPass ? 'text-emerald-700 bg-emerald-50/20' : 'text-rose-700 bg-rose-50/20'}">${cultureResult}</td>
-                <td class="border border-slate-300 p-2.5 text-center font-mono text-slate-600">${notes}</td>
+                <td class="border border-slate-300 p-2.5 text-center font-bold text-slate-800">${escapeHtml(drugName)}</td>
+                <td class="border border-slate-300 p-2.5 text-center font-bold font-mono ${itPass ? 'text-emerald-700 bg-emerald-50/20' : 'text-rose-700 bg-rose-50/20'}">${escapeHtml(cultureResult)}</td>
+                <td class="border border-slate-300 p-2.5 text-center font-mono text-slate-600">${escapeHtml(notes)}</td>
               </tr>
             `;
           }).join('');
@@ -683,16 +683,16 @@
             return `
               <tr class="hover:bg-slate-50 border-b border-slate-200 text-xs align-top">
                 <td class="border border-slate-300 p-2.5 text-center text-slate-500 bg-slate-50/50 font-bold">${idx + 1}</td>
-                <td class="border border-slate-300 p-2.5 text-center font-mono text-slate-700">${samplingDate}</td>
-                <td class="border border-slate-300 p-2.5 font-bold text-slate-800">${foodName}</td>
-                <td class="border border-slate-300 p-2.5 text-center font-bold ${ecoliResult === 'ไม่พบเชื้อ' ? 'text-emerald-700 bg-emerald-50/20' : (ecoliResult === '-' ? 'text-slate-400' : 'text-rose-700 bg-rose-50/20')}">${ecoliResult}</td>
-                <td class="border border-slate-300 p-2.5 text-center font-bold ${paResult === 'ไม่พบเชื้อ' ? 'text-emerald-700 bg-emerald-50/20' : (paResult === '-' ? 'text-slate-400' : 'text-rose-700 bg-rose-50/20')}">${paResult}</td>
+                <td class="border border-slate-300 p-2.5 text-center font-mono text-slate-700">${escapeHtml(samplingDate)}</td>
+                <td class="border border-slate-300 p-2.5 font-bold text-slate-800">${escapeHtml(foodName)}</td>
+                <td class="border border-slate-300 p-2.5 text-center font-bold ${ecoliResult === 'ไม่พบเชื้อ' ? 'text-emerald-700 bg-emerald-50/20' : (ecoliResult === '-' ? 'text-slate-400' : 'text-rose-700 bg-rose-50/20')}">${escapeHtml(ecoliResult)}</td>
+                <td class="border border-slate-300 p-2.5 text-center font-bold ${paResult === 'ไม่พบเชื้อ' ? 'text-emerald-700 bg-emerald-50/20' : (paResult === '-' ? 'text-slate-400' : 'text-rose-700 bg-rose-50/20')}">${escapeHtml(paResult)}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
                   <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${isRowTested ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
                     ${isRowTested ? 'ตรวจแล้ว' : 'รอตรวจ'}
                   </span>
                 </td>
-                <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${it.notes || it.remarks || '-'}</td>
+                <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${escapeHtml(it.notes || it.remarks || '-')}</td>
               </tr>
             `;
           }).join('');
@@ -703,7 +703,7 @@
         if (titleH1) {
           titleH1.innerHTML = `
             <span class="text-xl sm:text-2xl font-bold text-[#6c5070]">ใบรายงานผลตรวจเพาะเชื้อจากน้ำและพื้นผิว</span>
-            <div class="text-xs sm:text-sm font-normal text-slate-500 mt-1">เลขที่รายงาน: ${rep.submission_no || '-'}</div>
+            <div class="text-xs sm:text-sm font-normal text-slate-500 mt-1">เลขที่รายงาน: ${escapeHtml(rep.submission_no || '-')}</div>
           `;
         }
         const srvBanner = document.getElementById('view-service-name');
@@ -714,9 +714,9 @@
           metaBox.className = 'bg-white rounded-2xl p-4 border border-slate-200 text-xs md:text-sm mb-6';
           metaBox.innerHTML = `
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-y-2 text-xs md:text-sm">
-              <div><strong>หน่วยงานส่งตรวจ:</strong> <span class="text-slate-800">${rep.department || '-'}</span></div>
-              <div class="sm:text-right"><strong>วันที่รายงาน:</strong> <span class="text-slate-800">${rep.reported_date || '-'}</span></div>
-              <div class="sm:col-span-2"><strong>เชื้อที่สงสัย:</strong> <span class="text-slate-800">${rep.suspected_organism || 'ไม่ได้ระบุ'}</span></div>
+              <div><strong>หน่วยงานส่งตรวจ:</strong> <span class="text-slate-800">${escapeHtml(rep.department || '-')}</span></div>
+              <div class="sm:text-right"><strong>วันที่รายงาน:</strong> <span class="text-slate-800">${escapeHtml(rep.reported_date || '-')}</span></div>
+              <div class="sm:col-span-2"><strong>เชื้อที่สงสัย:</strong> <span class="text-slate-800">${escapeHtml(rep.suspected_organism || 'ไม่ได้ระบุ')}</span></div>
             </div>
           `;
         }
@@ -757,10 +757,10 @@
             return `
               <tr class="hover:bg-slate-50 border-b border-slate-200 text-xs align-top">
                 <td class="border border-slate-300 p-2.5 text-center text-slate-500 bg-slate-50/50 font-bold">${idx + 1}</td>
-                <td class="border border-slate-300 p-2.5 text-center font-mono text-slate-700">${samplingDate}</td>
-                <td class="border border-slate-300 p-2.5 font-medium text-slate-800">${loc}</td>
-                <td class="border border-slate-300 p-2.5 text-center font-mono font-medium text-slate-800">${culture}</td>
-                <td class="border border-slate-300 p-2.5 text-center text-slate-500">${notes}</td>
+                <td class="border border-slate-300 p-2.5 text-center font-mono text-slate-700">${escapeHtml(samplingDate)}</td>
+                <td class="border border-slate-300 p-2.5 font-medium text-slate-800">${escapeHtml(loc)}</td>
+                <td class="border border-slate-300 p-2.5 text-center font-mono font-medium text-slate-800">${escapeHtml(culture)}</td>
+                <td class="border border-slate-300 p-2.5 text-center text-slate-500">${escapeHtml(notes)}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
                   <span class="inline-block px-3 py-0.5 rounded-full text-[11px] font-bold ${isRowTested ? 'bg-[#d4edda] text-[#155724]' : 'bg-amber-100 text-amber-800'}">
                     ${isRowTested ? 'ตรวจแล้ว' : 'รอตรวจ'}
@@ -802,9 +802,9 @@
             return `
               <tr class="hover:bg-slate-50 border-b border-slate-200 text-xs align-top">
                 <td class="border border-slate-300 p-2.5 text-center text-slate-500 bg-slate-50/50 font-bold">${idx + 1}</td>
-                <td class="border border-slate-300 p-2.5 font-mono font-bold text-slate-800">${bloodBag}</td>
+                <td class="border border-slate-300 p-2.5 font-mono font-bold text-slate-800">${escapeHtml(bloodBag)}</td>
                 <td class="border border-slate-300 p-2.5">
-                  <div class="font-bold text-[#6c5070]">${prodType}</div>
+                  <div class="font-bold text-[#6c5070]">${escapeHtml(prodType)}</div>
                 </td>
                 <td class="border border-slate-300 p-2.5 text-center font-bold ${itPass ? 'text-emerald-700 bg-emerald-50/30' : 'text-slate-400'}">${isSterile}</td>
                 <td class="border border-slate-300 p-2.5 text-center font-bold ${!itPass ? 'text-rose-700 bg-rose-50/30' : 'text-slate-400'}">${isContam}</td>
@@ -813,7 +813,7 @@
                     ${itWaiting ? 'รอตรวจ' : (itPass ? 'ผ่าน' : 'ไม่ผ่าน')}
                   </span>
                 </td>
-                <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${it.notes || it.remarks || (itWaiting ? 'รอผลตรวจ' : 'ปกติ')}</td>
+                <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${escapeHtml(it.notes || it.remarks || (itWaiting ? 'รอผลตรวจ' : 'ปกติ'))}</td>
               </tr>
             `;
           }).join('');
@@ -855,18 +855,18 @@
             return `
               <tr class="hover:bg-slate-50 border-b border-slate-200 text-xs align-top">
                 <td class="border border-slate-300 p-2.5 text-center text-slate-500 bg-slate-50/50 font-bold">${idx + 1}</td>
-                <td class="border border-slate-300 p-2.5 font-semibold text-slate-800">${ward}</td>
+                <td class="border border-slate-300 p-2.5 font-semibold text-slate-800">${escapeHtml(ward)}</td>
                 <td class="border border-slate-300 p-2.5">
-                  <div class="font-bold text-slate-900">${loc}</div>
+                  <div class="font-bold text-slate-900">${escapeHtml(loc)}</div>
                 </td>
-                <td class="border border-slate-300 p-2.5 text-center font-mono font-bold text-slate-800 bg-slate-50/30 whitespace-nowrap">${bacCount}</td>
-                <td class="border border-slate-300 p-2.5 text-center font-mono font-bold text-slate-800 bg-slate-50/30 whitespace-nowrap">${fungCount}</td>
+                <td class="border border-slate-300 p-2.5 text-center font-mono font-bold text-slate-800 bg-slate-50/30 whitespace-nowrap">${escapeHtml(bacCount)}</td>
+                <td class="border border-slate-300 p-2.5 text-center font-mono font-bold text-slate-800 bg-slate-50/30 whitespace-nowrap">${escapeHtml(fungCount)}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
                   <span class="text-[10px] font-bold px-2 py-0.5 rounded ${itWaiting ? 'bg-amber-100 text-amber-800' : (itPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
                     ${itWaiting ? 'รอตรวจ' : (itPass ? 'ผ่าน' : 'ไม่ผ่าน')}
                   </span>
                 </td>
-                <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${it.notes || it.remarks || (itWaiting ? 'รอผลตรวจ' : 'ปกติ')}</td>
+                <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${escapeHtml(it.notes || it.remarks || (itWaiting ? 'รอผลตรวจ' : 'ปกติ'))}</td>
               </tr>
             `;
           }).join('');
@@ -964,9 +964,11 @@
 
     let res, data;
     try {
+      const { data: auth } = await window.supabaseClient.auth.getSession();
+      const token = auth && auth.session && auth.session.access_token;
       res = await fetch('/api/notify/email', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
         body: JSON.stringify({ reportId: rep.id })
       });
       data = await res.json().catch(() => ({}));
@@ -987,7 +989,7 @@
         : '';
       return Swal.fire({
         icon: 'error',
-        title: data.error || 'ส่งอีเมลไม่สำเร็จ',
+        titleText: data.error || 'ส่งอีเมลไม่สำเร็จ',
         html: '<div class="text-xs text-slate-600 text-left">'
             + (data.hint ? '<div>' + escE(data.hint) + '</div>' : '')
             + miss + '</div>',
@@ -998,7 +1000,7 @@
     Swal.fire({
       icon: 'success',
       title: 'ส่งอีเมลแล้ว',
-      html: '<div class="text-sm text-slate-600">ส่งถึง <b>' + escE(data.to) + '</b>'
+      html: '<div class="text-sm text-slate-600">ส่งถึง <b>' + escE(to) + '</b>'
           + '<div class="text-[11px] text-slate-400 mt-1">' + escE(data.provider || '') + ' · '
           + escE(data.items || 0) + ' รายการผล</div></div>',
       timer: 2600,

@@ -98,20 +98,25 @@ module.exports = async function handler(req, res) {
     console.error('[webhook] ไม่ได้ตั้ง LINE_CHANNEL_ACCESS_TOKEN — ตอบกลับไม่ได้');
     return res.status(200).json({ ok: false, error: 'missing LINE_CHANNEL_ACCESS_TOKEN' });
   }
+  // ไม่มี secret = พิสูจน์ไม่ได้ว่าคำขอมาจาก LINE จริง ต้องปฏิเสธ ห้ามข้ามการตรวจ
   const secret = process.env.LINE_CHANNEL_SECRET || '';
+  if (!secret) {
+    console.error('[webhook] ไม่ได้ตั้ง LINE_CHANNEL_SECRET — ปฏิเสธทุกคำขอ');
+    return res.status(503).json({ ok: false, error: 'missing LINE_CHANNEL_SECRET' });
+  }
 
   let raw = req.body;
   if (Buffer.isBuffer(raw)) raw = raw.toString('utf8');
   if (typeof raw !== 'string') raw = JSON.stringify(raw || {});
 
   const ok = verifySignature(raw, req.headers['x-line-signature'], secret);
-  if (ok === false) return res.status(401).json({ error: 'bad signature' });
+  if (ok !== true) return res.status(401).json({ error: 'bad signature' });
 
   let body = {};
   try { body = JSON.parse(raw); } catch (e) { body = {}; }
   const events = body.events || [];
 
-  console.log('[webhook] events =', events.length, '| signatureChecked =', ok === null ? 'ข้าม' : ok);
+  console.log('[webhook] events =', events.length, '| signatureChecked =', ok);
 
   for (const ev of events) {
     const userId = ev.source && ev.source.userId;

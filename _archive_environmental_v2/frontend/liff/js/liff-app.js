@@ -445,12 +445,7 @@ async function submitBooking(ev) {
   }
 
   // แจ้งเตือนเข้ากลุ่ม LINE ของห้องแล็บด้วย Flex Message
-  const flex = LiffFlex.buildBookingFlex({
-    ...payload,
-    booking_date_th: fmtThai(App.selectedDate, true),
-    link: location.origin + '/workflow.html'
-  });
-  const notify = await LiffFlex.sendToLabGroup(flex, `จองคิวส่งตรวจ ${svc.short} วันที่ ${fmtThai(App.selectedDate)}`, 'booking');
+  const notify = await LiffFlex.sendToLabGroup('booking', data && data.id);
 
   await Swal.fire({
     icon: 'success',
@@ -458,8 +453,8 @@ async function submitBooking(ev) {
     html: `<div class="text-sm text-slate-600 leading-relaxed">
              <div class="font-bold text-[#6c5070] text-base">${fmtThai(App.selectedDate, true)}</div>
              <div class="mt-1">${svc.icon} ${svc.short} · ${payload.sample_count} ตัวอย่าง</div>
-             <div class="mt-3 text-xs ${notify.mocked ? 'text-amber-600' : 'text-emerald-600'}">
-               ${notify.mocked ? '⚠️ ยังไม่ได้ส่งแจ้งเตือนจริง (ดู JSON ใน console)' : '✅ แจ้งเตือนเข้ากลุ่มห้องแล็บแล้ว'}
+             <div class="mt-3 text-xs ${notify.ok ? 'text-emerald-600' : 'text-amber-600'}">
+               ${notify.ok ? '✅ แจ้งเตือนเข้ากลุ่มห้องแล็บแล้ว' : '⚠️ บันทึกแล้ว แต่ส่งแจ้งเตือนไม่สำเร็จ กรุณาโทรแจ้งห้องแล็บ'}
              </div>
            </div>`,
     confirmButtonText: 'ไปกรอกแบบฟอร์มส่งตรวจ',
@@ -630,13 +625,7 @@ async function submitSamples(ev) {
     created_at: new Date().toISOString()
   });
 
-  const flex = LiffFlex.buildSubmissionFlex({
-    ...header,
-    sampling_date_th: fmtThai(samplingDate, true),
-    item_count: rows.length,
-    link: location.origin + '/liff/admin'
-  });
-  const notify = await LiffFlex.sendToLabGroup(flex, `รับสิ่งส่งตรวจ ${submissionNo} (${rows.length} รายการ)`, 'submission');
+  const notify = await LiffFlex.sendToLabGroup('submission', saved.id);
 
   await Swal.fire({
     icon: 'success',
@@ -645,8 +634,8 @@ async function submitSamples(ev) {
              <div class="font-mono font-bold text-[#6c5070] text-base">${submissionNo}</div>
              <div class="mt-1">${rows.length} รายการ · สถานะ <b class="text-amber-600">รอตรวจ</b></div>
              ${itemErr ? '<div class="mt-2 text-xs text-amber-600">⚠️ บันทึกรายการย่อยไม่ครบ กรุณาแจ้งห้องแล็บ</div>' : ''}
-             <div class="mt-3 text-xs ${notify.mocked ? 'text-amber-600' : 'text-emerald-600'}">
-               ${notify.mocked ? '⚠️ ยังไม่ได้ส่งแจ้งเตือนจริง (ดู JSON ใน console)' : '✅ แจ้งเตือนเข้ากลุ่มห้องแล็บแล้ว'}
+             <div class="mt-3 text-xs ${notify.ok ? 'text-emerald-600' : 'text-amber-600'}">
+               ${notify.ok ? '✅ แจ้งเตือนเข้ากลุ่มห้องแล็บแล้ว' : '⚠️ บันทึกแล้ว แต่ส่งแจ้งเตือนไม่สำเร็จ กรุณาโทรแจ้งห้องแล็บ'}
              </div>
            </div>`,
     confirmButtonText: 'ติดตามสถานะ',
@@ -853,26 +842,26 @@ function card(r, waiting) {
       : '<span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700">✅ ผ่านเกณฑ์</span>';
 
   return `<div class="bg-white border border-slate-200 rounded-2xl p-3.5 active:bg-slate-50 transition"
-               ${!waiting ? `onclick="openReport('${r.submission_no}')"` : ''}>
+               ${!waiting ? `onclick="openReport(${jsArg(r.submission_no)})"` : ''}>
     <div class="flex items-start justify-between gap-2">
       <div class="min-w-0">
-        <div class="font-mono font-bold text-sm text-[#342838] truncate">${r.submission_no}</div>
-        <div class="text-[11px] text-slate-500 mt-0.5 truncate">${svc.icon || '🔬'} ${svc.short || r.service_code} · ${r.ward_room || r.department || '-'}</div>
+        <div class="font-mono font-bold text-sm text-[#342838] truncate">${esc2(r.submission_no)}</div>
+        <div class="text-[11px] text-slate-500 mt-0.5 truncate">${svc.icon || '🔬'} ${esc2(svc.short || r.service_code)} · ${esc2(r.ward_room || r.department || '-')}</div>
       </div>
       ${badge}
     </div>
     <div class="flex items-center gap-4 mt-2.5 text-[11px] text-slate-500">
-      <span><i class="far fa-calendar mr-1"></i>${fmtThai(r.sampling_date)}</span>
+      <span><i class="far fa-calendar mr-1"></i>${esc2(fmtThai(r.sampling_date))}</span>
       <span><i class="fas fa-vial mr-1"></i>${items.length} รายการ</span>
       ${r._localOnly ? '<span class="text-[10px] text-slate-400"><i class="fas fa-mobile-screen mr-1"></i>บันทึกแล้ว</span>' : ''}
       ${!waiting ? '<span class="ml-auto text-[#6c5070] font-bold">ดูผล <i class="fas fa-chevron-right text-[9px]"></i></span>' : ''}
     </div>
     ${(waiting && !r._localOnly && isMine(r)) ? `
     <div class="flex gap-2 mt-3 pt-3 border-t border-slate-100" onclick="event.stopPropagation()">
-      <button type="button" onclick="editSubmission('${r.id}')"
+      <button type="button" onclick="editSubmission(${jsArg(r.id)})"
               class="flex-1 text-xs font-bold py-2.5 rounded-xl bg-[#f2edf4] text-[#6c5070] active:bg-[#e9e0ed]">
         <i class="fas fa-pen mr-1"></i>แก้ไข</button>
-      <button type="button" onclick="cancelSubmission('${r.id}')"
+      <button type="button" onclick="cancelSubmission(${jsArg(r.id)})"
               class="flex-1 text-xs font-bold py-2.5 rounded-xl bg-rose-50 text-rose-600 active:bg-rose-100">
         <i class="fas fa-xmark mr-1"></i>ยกเลิก</button>
     </div>` : ''}
@@ -909,7 +898,7 @@ async function boot() {
     $('boot').innerHTML = `<div class="text-center px-8">
       <div class="text-4xl mb-3">⚠️</div>
       <div class="font-bold text-slate-700">เชื่อมต่อ LINE ไม่สำเร็จ</div>
-      <div class="text-xs text-slate-500 mt-2 leading-relaxed">${err.message}</div>
+      <div class="text-xs text-slate-500 mt-2 leading-relaxed">${esc2(err.message)}</div>
       <div class="text-[11px] text-slate-400 mt-4">ตรวจสอบ LIFF ID ในไฟล์ js/liff-config.js</div></div>`;
     return;
   }
@@ -974,7 +963,9 @@ const sfield = (label, inner) =>
   '<label class="block text-left mb-3"><span class="block text-[11px] font-bold text-slate-600 mb-1">'
   + label + '</span>' + inner + '</label>';
 const esc2 = (v) => String(v == null ? '' : v)
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+/** ค่าที่ส่งเข้า onclick="fn(...)" — คืนมาพร้อมเครื่องหมายคำพูดแล้ว ห้ามครอบซ้ำ */
+const jsArg = (v) => esc2(JSON.stringify(String(v == null ? '' : v)));
 
 /** ของฉันหรือไม่ — ใช้ LINE userId เป็นตัวชี้ */
 const isMine = (row) => !!App.profile.userId && row.line_user_id === App.profile.userId;
@@ -1014,22 +1005,22 @@ async function loadMyBookings() {
     return `<div class="bg-white border border-slate-200 rounded-2xl p-3.5">
       <div class="flex items-start justify-between gap-2">
         <div class="min-w-0">
-          <div class="font-bold text-sm text-[#342838]">${fmtThai(b.booking_date, true)}</div>
-          <div class="text-[11px] text-slate-500 mt-0.5 truncate">${svc.icon || '🔬'} ${svc.short || b.service_code} · ${esc2(b.department)}</div>
+          <div class="font-bold text-sm text-[#342838]">${esc2(fmtThai(b.booking_date, true))}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5 truncate">${svc.icon || '🔬'} ${esc2(svc.short || b.service_code)} · ${esc2(b.department)}</div>
         </div>
         ${past
           ? '<span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 shrink-0">ผ่านไปแล้ว</span>'
           : '<span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 shrink-0">จองแล้ว</span>'}
       </div>
       <div class="flex items-center gap-4 mt-2.5 text-[11px] text-slate-500">
-        <span><i class="fas fa-vial mr-1"></i>${b.sample_count || 1} ตัวอย่าง</span>
+        <span><i class="fas fa-vial mr-1"></i>${esc2(b.sample_count || 1)} ตัวอย่าง</span>
         <span class="truncate"><i class="fas fa-user mr-1"></i>${esc2(b.sender_name)}</span>
       </div>
       ${past ? '' : `<div class="flex gap-2 mt-3 pt-3 border-t border-slate-100">
-        <button type="button" onclick="editBooking('${b.id}')"
+        <button type="button" onclick="editBooking(${jsArg(b.id)})"
                 class="flex-1 text-xs font-bold py-2.5 rounded-xl bg-[#f2edf4] text-[#6c5070] active:bg-[#e9e0ed]">
           <i class="fas fa-pen mr-1"></i>แก้ไข</button>
-        <button type="button" onclick="cancelBooking('${b.id}')"
+        <button type="button" onclick="cancelBooking(${jsArg(b.id)})"
                 class="flex-1 text-xs font-bold py-2.5 rounded-xl bg-rose-50 text-rose-600 active:bg-rose-100">
           <i class="fas fa-xmark mr-1"></i>ยกเลิก</button>
       </div>`}

@@ -1,3 +1,12 @@
+/** ค่าที่ผู้ใช้พิมพ์ต้องผ่านตัวนี้ก่อนต่อเข้า HTML ทุกครั้ง */
+window.escapeHtml = (v) => String(v == null ? '' : v)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+/** ค่าที่ส่งเข้า onclick="fn(...)" — คืนมาพร้อมเครื่องหมายคำพูดแล้ว ห้ามครอบซ้ำ */
+window.jsArg = (v) => window.escapeHtml(JSON.stringify(String(v == null ? '' : v)));
+/** ลิงก์จากฐานข้อมูล รับเฉพาะ http(s) กัน javascript: */
+window.safeUrl = (v) => (/^https?:\/\//i.test(String(v || '')) ? String(v) : '');
+
 /**
  * ==============================================================================
  * DATABASE MODULE (Supabase PostgreSQL Client)
@@ -388,7 +397,8 @@ const BookingDB = {
       }
     }
 
-    return { data: newBooking, error: null };
+    // บันทึกได้แค่ในเครื่อง ห้องแล็บจะไม่เห็นคิวนี้ ผู้เรียกต้องบอกผู้ใช้
+    return { data: newBooking, error: null, savedLocallyOnly: true };
   },
 
   /**

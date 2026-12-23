@@ -285,7 +285,7 @@ function renderSearchResults(results, term) {
         <div class="w-12 h-12 rounded-2xl bg-[#f9d56e]/30 text-[#b8860b] flex items-center justify-center mx-auto mb-3 text-xl">
           <i class="fas fa-file-circle-question"></i>
         </div>
-        <h4 class="font-bold text-[#342838] text-base mb-1">ไม่พบผลตรวจที่ตรงกับ "${term}"</h4>
+        <h4 class="font-bold text-[#342838] text-base mb-1">ไม่พบผลตรวจที่ตรงกับ "${escapeHtml(term)}"</h4>
         <p class="text-xs text-[#78687e] mb-4">
           อาจอยู่ระหว่างการเพาะเชื้อและตรวจวิเคราะห์ หรือโปรดตรวจสอบเลขที่ใบส่งตรวจอีกครั้ง
         </p>
@@ -307,7 +307,7 @@ function renderSearchResults(results, term) {
             <div>
               <div class="flex items-center justify-between mb-3">
                 <span class="font-mono font-bold text-xs bg-[#f7f2f8] text-[#6c5070] px-2.5 py-1 rounded-xl border border-[#6c5070]/15">
-                  ${rep.submission_no}
+                  ${escapeHtml(rep.submission_no)}
                 </span>
                 <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full ${isPass ? 'bg-[#f2f8f2] text-[#3d5e3c] border border-[#dbe9da]' : 'bg-[#fdf0f0] text-[#df6a6a] border border-[#f9d2d2]'}">
                   <i class="fas ${isPass ? 'fa-check-circle' : 'fa-circle-exclamation'}"></i>
@@ -315,27 +315,27 @@ function renderSearchResults(results, term) {
                 </span>
               </div>
 
-              <h4 class="font-bold text-[#342838] text-sm mb-1 font-heading">${rep.service_name}</h4>
-              <p class="text-xs text-[#78687e] mb-3"><i class="fas fa-hospital-user text-[#df6a6a] mr-1"></i> ${rep.department} ${rep.ward_room ? `(${rep.ward_room})` : ''}</p>
+              <h4 class="font-bold text-[#342838] text-sm mb-1 font-heading">${escapeHtml(rep.service_name)}</h4>
+              <p class="text-xs text-[#78687e] mb-3"><i class="fas fa-hospital-user text-[#df6a6a] mr-1"></i> ${escapeHtml(rep.department)} ${rep.ward_room ? `(${escapeHtml(rep.ward_room)})` : ''}</p>
 
               <div class="text-xs text-[#78687e] space-y-1 bg-[#faf7f5] p-3 rounded-2xl mb-4 border border-[#6c5070]/10">
                 <div class="flex justify-between">
                   <span>วันที่เก็บ:</span>
-                  <span class="font-medium text-[#342838]">${rep.sampling_date}</span>
+                  <span class="font-medium text-[#342838]">${escapeHtml(rep.sampling_date)}</span>
                 </div>
                 <div class="flex justify-between">
                   <span>วันที่รายงาน:</span>
-                  <span class="font-medium text-[#342838]">${rep.reported_date}</span>
+                  <span class="font-medium text-[#342838]">${escapeHtml(rep.reported_date)}</span>
                 </div>
                 <div class="flex justify-between">
                   <span>ผู้รายงานผล:</span>
-                  <span class="font-medium text-[#342838]">${rep.reporter_name}</span>
+                  <span class="font-medium text-[#342838]">${escapeHtml(rep.reporter_name)}</span>
                 </div>
               </div>
             </div>
 
             <div class="pt-3 border-t border-[#6c5070]/10 flex items-center gap-2">
-              <button onclick="previewReportModal('${rep.id || rep.submission_no}')" class="k-btn-primary flex-1 text-xs font-bold py-2 px-3 rounded-xl text-center flex items-center justify-center gap-1">
+              <button onclick="previewReportModal(${jsArg(rep.id || rep.submission_no)})" class="k-btn-primary flex-1 text-xs font-bold py-2 px-3 rounded-xl text-center flex items-center justify-center gap-1">
                 <i class="fas fa-file-lines text-[#f9d56e]"></i> ดูใบรายงานผล
               </button>
             </div>
@@ -401,9 +401,9 @@ async function previewReportModal(reportId) {
       return `
         <tr class="border-b border-slate-100 text-xs">
           <td class="p-2 text-center text-slate-500 font-bold">${idx + 1}</td>
-          <td class="p-2 font-bold text-slate-800">${drugName}</td>
-          <td class="p-2 text-center font-mono font-bold ${isPending ? 'text-amber-700' : (itPass ? 'text-emerald-700' : 'text-rose-700')}">${resText}</td>
-          <td class="p-2 text-center text-slate-600">${it.notes || '-'}</td>
+          <td class="p-2 font-bold text-slate-800">${escapeHtml(drugName)}</td>
+          <td class="p-2 text-center font-mono font-bold ${isPending ? 'text-amber-700' : (itPass ? 'text-emerald-700' : 'text-rose-700')}">${escapeHtml(resText)}</td>
+          <td class="p-2 text-center text-slate-600">${escapeHtml(it.notes || '-')}</td>
           <td class="p-2 text-center">
             <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-amber-100 text-amber-800' : (itPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
               ${isPending ? 'รอตรวจ' : (itPass ? 'ผ่าน' : 'ตกเกณฑ์')}
@@ -431,9 +431,9 @@ async function previewReportModal(reportId) {
       return `
         <tr class="border-b border-slate-100 text-xs">
           <td class="p-2 text-center text-slate-500 font-bold">${idx + 1}</td>
-          <td class="p-2 font-bold text-slate-800">${drugName}</td>
-          <td class="p-2 text-center font-mono font-bold ${isPending ? 'text-amber-700' : (itPass ? 'text-emerald-700' : 'text-rose-700')}">${resText}</td>
-          <td class="p-2 text-center text-slate-600">${it.notes || it.remarks || '-'}</td>
+          <td class="p-2 font-bold text-slate-800">${escapeHtml(drugName)}</td>
+          <td class="p-2 text-center font-mono font-bold ${isPending ? 'text-amber-700' : (itPass ? 'text-emerald-700' : 'text-rose-700')}">${escapeHtml(resText)}</td>
+          <td class="p-2 text-center text-slate-600">${escapeHtml(it.notes || it.remarks || '-')}</td>
         </tr>
       `;
     }).join('');
@@ -455,9 +455,9 @@ async function previewReportModal(reportId) {
       return `
         <tr class="border-b border-slate-100 text-xs">
           <td class="p-2 text-center text-slate-500 font-bold">${idx + 1}</td>
-          <td class="p-2 font-bold text-slate-800">${foodName}</td>
-          <td class="p-2 text-center font-bold ${ecoli === 'ไม่พบเชื้อ' ? 'text-emerald-700' : (ecoli === '-' ? 'text-slate-400' : 'text-rose-700')}">${ecoli}</td>
-          <td class="p-2 text-center font-bold ${pa === 'ไม่พบเชื้อ' ? 'text-emerald-700' : (pa === '-' ? 'text-slate-400' : 'text-rose-700')}">${pa}</td>
+          <td class="p-2 font-bold text-slate-800">${escapeHtml(foodName)}</td>
+          <td class="p-2 text-center font-bold ${ecoli === 'ไม่พบเชื้อ' ? 'text-emerald-700' : (ecoli === '-' ? 'text-slate-400' : 'text-rose-700')}">${escapeHtml(ecoli)}</td>
+          <td class="p-2 text-center font-bold ${pa === 'ไม่พบเชื้อ' ? 'text-emerald-700' : (pa === '-' ? 'text-slate-400' : 'text-rose-700')}">${escapeHtml(pa)}</td>
           <td class="p-2 text-center">
             <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
               ${isPending ? 'รอตรวจ' : 'ตรวจแล้ว'}
@@ -484,8 +484,8 @@ async function previewReportModal(reportId) {
       return `
         <tr class="border-b border-slate-100 text-xs">
           <td class="p-2 text-center text-slate-500 font-bold">${idx + 1}</td>
-          <td class="p-2 font-medium text-slate-800">${loc}</td>
-          <td class="p-2 text-center font-mono font-bold ${isPending ? 'text-amber-700' : 'text-emerald-700'}">${culture}</td>
+          <td class="p-2 font-medium text-slate-800">${escapeHtml(loc)}</td>
+          <td class="p-2 text-center font-mono font-bold ${isPending ? 'text-amber-700' : 'text-emerald-700'}">${escapeHtml(culture)}</td>
           <td class="p-2 text-center">
             <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
               ${isPending ? 'รอตรวจ' : 'ตรวจแล้ว'}
@@ -509,9 +509,9 @@ async function previewReportModal(reportId) {
     itemsHtml = items.map((it, idx) => `
       <tr class="border-b border-slate-100 text-xs">
         <td class="p-2 text-center text-slate-500 font-bold">${idx + 1}</td>
-        <td class="p-2 font-medium text-slate-800">${it.location_name || it.sample_description || `จุดที่ ${idx + 1}`}</td>
-        <td class="p-2 text-center font-mono">${isPending ? '-' : (it.bacteria_count ?? '0')}</td>
-        <td class="p-2 text-center font-mono">${isPending ? '-' : (it.fungus_count ?? '0')}</td>
+        <td class="p-2 font-medium text-slate-800">${escapeHtml(it.location_name || it.sample_description || `จุดที่ ${idx + 1}`)}</td>
+        <td class="p-2 text-center font-mono">${escapeHtml(isPending ? '-' : (it.bacteria_count ?? '0'))}</td>
+        <td class="p-2 text-center font-mono">${escapeHtml(isPending ? '-' : (it.fungus_count ?? '0'))}</td>
         <td class="p-2 text-center">
           <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-amber-100 text-amber-800' : (isPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
             ${isPending ? 'รอตรวจ' : (isPass ? 'Pass' : 'Fail')}
@@ -524,16 +524,16 @@ async function previewReportModal(reportId) {
   Swal.fire({
     title: `
       <div class="text-left">
-        <span class="text-xs font-mono text-[#6c5070] bg-[#f7f2f8] px-2.5 py-1 rounded-full border border-[#6c5070]/20 font-bold">${rep.submission_no || rep.id}</span>
-        <div class="text-base font-bold text-[#342838] mt-1">${rep.service_name}</div>
+        <span class="text-xs font-mono text-[#6c5070] bg-[#f7f2f8] px-2.5 py-1 rounded-full border border-[#6c5070]/20 font-bold">${escapeHtml(rep.submission_no || rep.id)}</span>
+        <div class="text-base font-bold text-[#342838] mt-1">${escapeHtml(rep.service_name)}</div>
       </div>
     `,
     html: `
       <div class="text-left text-xs space-y-3 font-sans">
         <div class="grid grid-cols-2 gap-2 bg-[#faf7f5] p-3 rounded-2xl border border-[#6c5070]/15">
-          <div><span class="text-slate-500 block text-[11px]">หน่วยงาน:</span> <strong class="text-[#342838]">${rep.department}</strong></div>
-          <div><span class="text-slate-500 block text-[11px]">สถานที่/จุดตรวจ:</span> <strong class="text-[#df6a6a]">${rep.ward_room || '-'}</strong></div>
-          <div><span class="text-slate-500 block text-[11px]">วันที่ส่งตรวจ:</span> <strong class="text-slate-800 font-mono">${rep.sampling_date || '-'}</strong></div>
+          <div><span class="text-slate-500 block text-[11px]">หน่วยงาน:</span> <strong class="text-[#342838]">${escapeHtml(rep.department)}</strong></div>
+          <div><span class="text-slate-500 block text-[11px]">สถานที่/จุดตรวจ:</span> <strong class="text-[#df6a6a]">${escapeHtml(rep.ward_room || '-')}</strong></div>
+          <div><span class="text-slate-500 block text-[11px]">วันที่ส่งตรวจ:</span> <strong class="text-slate-800 font-mono">${escapeHtml(rep.sampling_date || '-')}</strong></div>
           <div><span class="text-slate-500 block text-[11px]">สถานะภาพรวม:</span> 
             <strong class="${isPending ? 'text-amber-700' : (isPass ? 'text-emerald-700' : 'text-rose-700')}">
               ${isPending ? '⏳ รอผลการตรวจวิเคราะห์' : (isPass ? '✅ ผ่านเกณฑ์มาตรฐาน' : '⚠️ ไม่ผ่านเกณฑ์')}
@@ -553,7 +553,7 @@ async function previewReportModal(reportId) {
         </div>
 
         <div class="p-2.5 bg-slate-50 rounded-xl text-slate-600 text-[11px] border border-slate-200">
-          <i class="fas fa-info-circle text-[#6c5070] mr-1"></i> <strong>ข้อคิดเห็น:</strong> ${rep.remarks || 'อยู่ระหว่างห้องปฏิบัติการเพาะเชื้อและดำเนินการตรวจวิเคราะห์'}
+          <i class="fas fa-info-circle text-[#6c5070] mr-1"></i> <strong>ข้อคิดเห็น:</strong> ${escapeHtml(rep.remarks) || 'อยู่ระหว่างห้องปฏิบัติการเพาะเชื้อและดำเนินการตรวจวิเคราะห์'}
         </div>
       </div>
     `,

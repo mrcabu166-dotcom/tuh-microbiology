@@ -32,15 +32,15 @@ Worker → Settings → Variables and Secrets (ค่าลับให้เล
 | ชื่อ | ใช้ทำอะไร | ชนิด |
 |---|---|---|
 | `LINE_CHANNEL_ACCESS_TOKEN` | ตอบแชท (@569knxox) | Secret |
-| `LINE_CHANNEL_SECRET` | ตรวจลายเซ็นของ LINE **ต้องตั้งเสมอ** ถ้าไม่ตั้งจะไม่ตรวจ | Secret |
+| `LINE_CHANNEL_SECRET` | ตรวจลายเซ็นของ LINE **ต้องตั้งเสมอ** ถ้าไม่ตั้ง webhook จะปฏิเสธทุกคำขอ | Secret |
 | `LINE_NOTIFY_TOKEN` | แจ้งการจองเข้ากลุ่ม (@518oehqa คนละบัญชีกับข้างบน) | Secret |
 | `LINE_NOTIFY_GROUP_ID` | กลุ่มปลายทาง | Secret |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | แจ้งเตือน Telegram | Secret |
 | `SENDGRID_API_KEY` หรือ `RESEND_API_KEY` | ส่งอีเมล (ถ้าตั้งทั้งคู่ต้องตั้ง `MAIL_PROVIDER`) | Secret |
 | `MAIL_FROM` | ผู้ส่ง ต้องตรงกับที่ยืนยันไว้ | Text |
 | `MAIL_REPLY_TO` | อีเมลตอบกลับ (ไม่บังคับ) | Text |
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | อ่านใบรายงาน (ห้ามใช้ service_role) | Text |
-| `PUBLIC_BASE_URL` | โดเมนหลักที่ใส่ในอีเมลและ LINE เช่น `https://...` | Text |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | ตรวจบัญชีเจ้าหน้าที่ อ่านใบรายงานและการจอง **ต้องตั้งเสมอ** (ห้ามใช้ service_role) | Text |
+| `PUBLIC_BASE_URL` | โดเมนหลักที่ใส่ในอีเมลและ LINE เช่น `https://lab.example` **ต้องตั้งเสมอ** ขึ้นต้น https ไม่มี path ถ้าไม่ตั้ง ระบบจะไม่ส่งข้อความใด ๆ | Text |
 
 ออก token ใหม่ของ LINE แล้ว ของเดิมบน Vercel อาจใช้ไม่ได้ทันที ให้ทำตอนพร้อมสลับระบบ
 

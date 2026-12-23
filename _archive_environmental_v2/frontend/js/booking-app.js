@@ -553,7 +553,7 @@ async function showBookingFormModal(dateStr, thaiDateStr) {
 
       // ส่งแจ้งเตือน LINE และ Telegram
       if (window.NotifyService) {
-        window.NotifyService.sendBookingNotification(bookingData).catch(e => console.warn(e));
+        window.NotifyService.notify('booking', data && data.id);
       }
 
       if (error) {

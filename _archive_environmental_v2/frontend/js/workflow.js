@@ -25,7 +25,12 @@ function escapeAttr(value) {
     .replace(/&/g, '&amp;')
     .replace(/"/g, '&quot;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/'/g, '&#39;');
+}
+/** ค่าที่ส่งเข้า onclick="fn(...)" — คืนมาพร้อมเครื่องหมายคำพูดแล้ว ห้ามครอบซ้ำ */
+function jsArg(value) {
+  return escapeAttr(JSON.stringify(String(value == null ? '' : value)));
 }
 
 // ==============================================================================
@@ -287,7 +292,7 @@ async function checkUserRoleAndInitTabs() {
       userBanner.innerHTML = `
         <div class="inline-flex items-center gap-2 bg-[#f7f2f8] text-[#6c5070] text-xs px-3.5 py-1.5 rounded-full border border-[#6c5070]/20">
           <i class="fas fa-building text-[#df6a6a]"></i>
-          <span>เข้าสู่ระบบ: <strong>${currentLoggedUser.department || currentLoggedUser.displayName}</strong></span>
+          <span>เข้าสู่ระบบ: <strong>${escapeAttr(currentLoggedUser.department || currentLoggedUser.displayName)}</strong></span>
         </div>
       `;
     }
@@ -807,16 +812,16 @@ async function handleDayClick(dateStr, thaiDateStr) {
           ${dayBookings.map((b, idx) => `
             <div class="bg-white p-2 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
               <div class="min-w-0">
-                <span class="font-bold text-[#6c5070]">${idx + 1}. ${b.department}</span>
-                <span class="text-[#78687e] block text-[10px]">${b.service_name || b.service_code} (${b.sample_count || 1} ตัวอย่าง)</span>
+                <span class="font-bold text-[#6c5070]">${idx + 1}. ${escapeAttr(b.department)}</span>
+                <span class="text-[#78687e] block text-[10px]">${escapeAttr(b.service_name || b.service_code)} (${escapeAttr(b.sample_count || 1)} ตัวอย่าง)</span>
               </div>
               <div class="flex items-center gap-1 shrink-0">
-                <span class="text-[10px] font-mono bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-semibold">${b.contact_number || '-'}</span>
+                <span class="text-[10px] font-mono bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md font-semibold">${escapeAttr(b.contact_number || '-')}</span>
                 ${canManageBooking(b) ? `
-                  <button type="button" onclick="webEditBooking('${b.id}')" title="แก้ไขคิวนี้"
+                  <button type="button" onclick="webEditBooking(${jsArg(b.id)})" title="แก้ไขคิวนี้"
                           class="w-6 h-6 rounded-lg border border-slate-300 text-slate-500 hover:text-[#6c5070] hover:border-[#6c5070]/50 transition">
                     <i class="fas fa-pen text-[9px]"></i></button>
-                  <button type="button" onclick="webCancelBooking('${b.id}')" title="ยกเลิกคิวนี้"
+                  <button type="button" onclick="webCancelBooking(${jsArg(b.id)})" title="ยกเลิกคิวนี้"
                           class="w-6 h-6 rounded-lg border border-slate-300 text-slate-500 hover:text-rose-600 hover:border-rose-300 transition">
                     <i class="fas fa-xmark text-[9px]"></i></button>` : ''}
               </div>
@@ -834,17 +839,17 @@ async function handleDayClick(dateStr, thaiDateStr) {
       <form id="swal-booking-form" class="text-left text-xs font-sans space-y-3 pt-1">
         <div>
           <label class="block font-bold text-[#342838] mb-1">ชื่อ-สกุล ผู้ส่งตรวจ <span class="text-[#df6a6a]">*</span></label>
-          <input type="text" id="bk-sender-name" class="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-2xl text-xs font-medium focus:ring-2 focus:ring-[#6c5070] focus:outline-hidden" placeholder="ระบุชื่อและตำแหน่ง" value="${defaultSender}" required>
+          <input type="text" id="bk-sender-name" class="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-2xl text-xs font-medium focus:ring-2 focus:ring-[#6c5070] focus:outline-hidden" placeholder="ระบุชื่อและตำแหน่ง" value="${escapeAttr(defaultSender)}" required>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block font-bold text-[#342838] mb-1">หน่วยงานส่งตรวจ <span class="text-[#df6a6a]">*</span></label>
-            <input type="text" id="bk-department" class="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-2xl text-xs font-medium focus:ring-2 focus:ring-[#6c5070] focus:outline-hidden" placeholder="ระบุหน่วยงาน" value="${defaultDept}" required>
+            <input type="text" id="bk-department" class="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-2xl text-xs font-medium focus:ring-2 focus:ring-[#6c5070] focus:outline-hidden" placeholder="ระบุหน่วยงาน" value="${escapeAttr(defaultDept)}" required>
           </div>
           <div>
             <label class="block font-bold text-[#342838] mb-1">เบอร์โทรศัพท์ติดต่อ</label>
-            <input type="tel" id="bk-contact" class="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-2xl text-xs font-medium focus:ring-2 focus:ring-[#6c5070] focus:outline-hidden" placeholder="เช่น 02-926-9460 หรือเบอร์ภายใน" value="${defaultPhone}">
+            <input type="tel" id="bk-contact" class="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-2xl text-xs font-medium focus:ring-2 focus:ring-[#6c5070] focus:outline-hidden" placeholder="เช่น 02-926-9460 หรือเบอร์ภายใน" value="${escapeAttr(defaultPhone)}">
           </div>
         </div>
 
@@ -919,18 +924,21 @@ async function handleDayClick(dateStr, thaiDateStr) {
         didOpen: () => Swal.showLoading()
       });
 
-      await window.BookingDB.createBooking(bookingData);
+      const saved = await window.BookingDB.createBooking(bookingData);
       await renderCalendar(calYear, calMonth);
 
-      // ส่งแจ้งเตือนทั้ง LINE และ Telegram
-      if (window.NotifyService) {
-        window.NotifyService.sendBookingNotification(bookingData).catch(e => console.warn(e));
-      } else {
-        sendWebhookNotification({
-          title: `📅 จองวันส่งตรวจใหม่ [${bookingData.service_name}]`,
-          message: `หน่วยงาน: ${bookingData.department}\nผู้ส่ง: ${bookingData.sender_name} (${bookingData.contact_number})\nวันที่นัดหมาย: ${dateStr}\nจำนวน: ${bookingData.sample_count} ชิ้น`
-        }).catch(e => console.warn(e));
+      if (saved.savedLocallyOnly) {
+        await Swal.fire({
+          icon: 'error',
+          title: 'จองคิวยังไม่ขึ้นระบบกลาง',
+          text: 'ห้องปฏิบัติการจะยังไม่เห็นคิวนี้และไม่ได้รับแจ้งเตือน กรุณาลองใหม่หรือโทรแจ้งงานจุลชีววิทยา',
+          confirmButtonColor: '#6c5070'
+        });
+        return;
       }
+
+      // ส่งแจ้งเตือนทั้ง LINE และ Telegram
+      if (window.NotifyService) window.NotifyService.notify('booking', saved.data.id);
 
       Swal.fire({
         icon: 'success',
@@ -938,8 +946,8 @@ async function handleDayClick(dateStr, thaiDateStr) {
         html: `
           <div class="text-xs text-[#78687e] space-y-2 text-left bg-[#faf7f5] p-3.5 rounded-2xl border border-[#6c5070]/15 mt-2">
             <div>วันที่นัดหมาย: <strong class="text-[#6c5070] font-bold">${dateStr}</strong></div>
-            <div>หน่วยงาน: <strong class="text-[#342838]">${result.value.department}</strong></div>
-            <div>บริการ: <strong class="text-[#df6a6a]">${result.value.service_name}</strong> (${result.value.sample_count} ชิ้น)</div>
+            <div>หน่วยงาน: <strong class="text-[#342838]">${escapeAttr(result.value.department)}</strong></div>
+            <div>บริการ: <strong class="text-[#df6a6a]">${escapeAttr(result.value.service_name)}</strong> (${escapeAttr(result.value.sample_count)} ชิ้น)</div>
           </div>
           <p class="text-xs text-[#6c5070] font-semibold mt-3">ท่านต้องการกรอกแบบฟอร์มส่งตรวจต่อทันทีเลยหรือไม่?</p>
         `,
@@ -1398,7 +1406,7 @@ function buildSampleItemsMatrix(rowCount = 10) {
       tr.innerHTML = `
         <td class="p-3 text-center font-bold text-slate-500 bg-[#f7f2f8]/40">${i}</td>
         <td class="p-2">
-          <input type="text" list="prepared-medicine-list" class="sub-item-drug2 w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-2xl text-xs placeholder:text-slate-400 focus:ring-2 focus:ring-[#6c5070] focus:outline-hidden font-medium" placeholder="เลือกหรือพิมพ์ชื่อยาเตรียม" value="${defaultVal}">
+          <input type="text" list="prepared-medicine-list" class="sub-item-drug2 w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-2xl text-xs placeholder:text-slate-400 focus:ring-2 focus:ring-[#6c5070] focus:outline-hidden font-medium" placeholder="เลือกหรือพิมพ์ชื่อยาเตรียม" value="${escapeAttr(defaultVal)}">
         </td>
         <td class="p-2 text-center">
           <input type="text" disabled value="กำลังส่งตรวจ" class="w-full px-3 py-2.5 bg-[#fafafa] border border-slate-200 rounded-2xl text-slate-400 text-center font-mono cursor-not-allowed text-xs" title="🔒 สำหรับเจ้าหน้าที่ห้องปฏิบัติการลงผลตรวจ">
@@ -1730,7 +1738,7 @@ function buildSampleItemsMatrix(rowCount = 10) {
     tr.innerHTML = `
       <td class="p-3 text-center font-bold text-slate-500 bg-[#f7f2f8]/40">${i}</td>
       <td class="p-2">
-        <input type="text" class="sub-item-ward w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-2xl text-xs placeholder:text-slate-400 focus:ring-2 focus:ring-[#6c5070] focus:outline-hidden" placeholder="พิมพ์หรือเลือก Ward" value="${defaultDept}">
+        <input type="text" class="sub-item-ward w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-2xl text-xs placeholder:text-slate-400 focus:ring-2 focus:ring-[#6c5070] focus:outline-hidden" placeholder="พิมพ์หรือเลือก Ward" value="${escapeAttr(defaultDept)}">
       </td>
       <td class="p-2">
         <input type="text" class="sub-item-loc w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-2xl text-xs placeholder:text-slate-400 focus:ring-2 focus:ring-[#6c5070] focus:outline-hidden" placeholder="เช่น บริเวณเตียงผู้ป่วย">
@@ -2036,10 +2044,10 @@ async function handleSubmissionFormSubmit(e) {
         icon: 'error',
         title: 'บันทึกขึ้นฐานข้อมูลกลางไม่สำเร็จ',
         html: '<div class="text-xs text-left text-slate-600 space-y-2">'
-            + '<div>ใบ <b class="font-mono text-[#6c5070]">' + submissionNo + '</b> ยังไม่ถูกบันทึกขึ้นระบบกลาง '
+            + '<div>ใบ <b class="font-mono text-[#6c5070]">' + escapeAttr(submissionNo) + '</b> ยังไม่ถูกบันทึกขึ้นระบบกลาง '
             + 'ห้องปฏิบัติการจะยังไม่เห็นใบนี้</div>'
             + '<div class="font-mono text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2 break-all">'
-            + msg + '</div>'
+            + escapeAttr(msg) + '</div>'
             + '<div class="text-[11px] text-slate-500">กรุณาออกจากระบบแล้วเข้าใหม่ จากนั้นส่งตรวจใบนี้อีกครั้ง</div>'
             + '</div>',
         confirmButtonColor: '#6c5070',
@@ -2056,9 +2064,9 @@ async function handleSubmissionFormSubmit(e) {
       title: 'บันทึกส่งรายการตรวจสำเร็จ!',
       html: `
         <div class="text-xs text-[#78687e] space-y-2 text-left bg-[#faf7f5] p-3.5 rounded-2xl border border-[#6c5070]/15 mt-2">
-          <div>เลขที่เอกสาร: <strong class="font-mono text-[#6c5070]">${submissionNo}</strong></div>
-          <div>หน่วยงานส่งตรวจ: <strong class="text-[#342838]">${department}</strong></div>
-          <div>สถานที่เข้าไปวางเพลต/จุดตรวจ: <strong class="text-[#df6a6a]">${targetWard}</strong></div>
+          <div>เลขที่เอกสาร: <strong class="font-mono text-[#6c5070]">${escapeAttr(submissionNo)}</strong></div>
+          <div>หน่วยงานส่งตรวจ: <strong class="text-[#342838]">${escapeAttr(department)}</strong></div>
+          <div>สถานที่เข้าไปวางเพลต/จุดตรวจ: <strong class="text-[#df6a6a]">${escapeAttr(targetWard)}</strong></div>
           <div>สถานะ: <span class="bg-[#fefaf0] text-[#b8860b] font-bold px-2 py-0.5 rounded-full text-[11px] border border-[#fde8a8]"><i class="fas fa-clock mr-1"></i>รอตรวจ (Waiting for testing)</span></div>
         </div>
       `,
@@ -2209,7 +2217,7 @@ async function loadReportsArchiveTable() {
     if (scopeBadge) {
       scopeBadge.innerHTML = `
         <span class="inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-800 text-[11px] font-bold px-3 py-1 rounded-full border border-emerald-200">
-          <i class="fas fa-lock text-emerald-600"></i> แสดงเฉพาะหน่วยงาน: ${user.displayName || user.department}
+          <i class="fas fa-lock text-emerald-600"></i> แสดงเฉพาะหน่วยงาน: ${escapeAttr(user.displayName || user.department)}
         </span>
       `;
     }
@@ -2267,15 +2275,15 @@ function manageButtonsHtml(r, subNo) {
   if (!canManageReport(r)) return '';
   const id = r.id || subNo;
   return `
-    <button type="button" onclick="editReportRecord('${id}')" title="แก้ไขใบนี้"
+    <button type="button" onclick="editReportRecord(${jsArg(id)})" title="แก้ไขใบนี้"
             class="bg-white border border-[#6c5070]/40 hover:bg-[#f7f2f8] text-[#6c5070] text-xs font-bold px-2 py-1 rounded-lg transition inline-flex items-center">
       <i class="fas fa-pen-to-square"></i>
     </button>
-    <button type="button" onclick="cancelReportRecord('${id}')" title="ยกเลิกใบนี้ (ข้อมูลยังเก็บไว้ ตรวจสอบย้อนกลับได้)"
+    <button type="button" onclick="cancelReportRecord(${jsArg(id)})" title="ยกเลิกใบนี้ (ข้อมูลยังเก็บไว้ ตรวจสอบย้อนกลับได้)"
             class="bg-white border border-amber-300 hover:bg-amber-50 text-amber-700 text-xs font-bold px-2 py-1 rounded-lg transition inline-flex items-center">
       <i class="fas fa-xmark"></i>
     </button>
-    <button type="button" onclick="deleteReportRecord('${id}')" title="ลบใบนี้ถาวร (กู้คืนไม่ได้)"
+    <button type="button" onclick="deleteReportRecord(${jsArg(id)})" title="ลบใบนี้ถาวร (กู้คืนไม่ได้)"
             class="bg-white border border-rose-300 hover:bg-rose-50 text-rose-600 text-xs font-bold px-2 py-1 rounded-lg transition inline-flex items-center">
       <i class="fas fa-trash-can"></i>
     </button>`;
@@ -2380,16 +2388,16 @@ function renderReportsArchiveTable(reports) {
 
       return `
         <tr class="border-b border-slate-100 hover:bg-slate-50 text-xs transition">
-          <td class="p-3.5 font-mono text-slate-700 text-center">${formattedDate}</td>
-          <td class="p-3.5 font-semibold text-slate-800">${departmentName}</td>
-          <td class="p-3.5 font-bold text-slate-800">${preparedMed}</td>
+          <td class="p-3.5 font-mono text-slate-700 text-center">${escapeAttr(formattedDate)}</td>
+          <td class="p-3.5 font-semibold text-slate-800">${escapeAttr(departmentName)}</td>
+          <td class="p-3.5 font-bold text-slate-800">${escapeAttr(preparedMed)}</td>
           <td class="p-3.5 text-center">
             <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold ${isTested ? 'bg-[#d4edda] text-[#155724]' : 'bg-amber-100 text-amber-800'}">
               ${isTested ? '✓ ตรวจแล้ว' : 'รอตรวจ'}
             </span>
           </td>
           <td class="p-3.5 text-center">
-            <a href="report_view.html?id=${r.id || subNo}" target="_blank" class="bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold px-3 py-1 rounded-lg transition shadow-2xs inline-flex items-center gap-1.5">
+            <a href="report_view.html?id=${encodeURIComponent(r.id || subNo)}" target="_blank" class="bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold px-3 py-1 rounded-lg transition shadow-2xs inline-flex items-center gap-1.5">
               <i class="far fa-eye text-slate-500"></i>
               <span>ดูผล</span>
             </a>
@@ -2413,8 +2421,8 @@ function renderReportsArchiveTable(reports) {
       return `
         <tr class="border-b border-slate-100 hover:bg-slate-50 text-xs transition">
           <td class="p-4" colspan="4">
-            <div class="font-bold text-slate-800 text-sm">หน่วยงาน: ${departmentName}</div>
-            <div class="text-xs text-slate-500 mt-1">วันที่ส่ง: ${formattedDate} | ${sampleCount} ตัวอย่าง</div>
+            <div class="font-bold text-slate-800 text-sm">หน่วยงาน: ${escapeAttr(departmentName)}</div>
+            <div class="text-xs text-slate-500 mt-1">วันที่ส่ง: ${escapeAttr(formattedDate)} | ${escapeAttr(sampleCount)} ตัวอย่าง</div>
           </td>
           <td class="p-4 text-center">
             <span class="inline-block px-3 py-1 rounded-full text-xs font-bold ${isTested ? 'bg-[#d4edda] text-[#155724]' : 'bg-amber-100 text-amber-800'}">
@@ -2422,7 +2430,7 @@ function renderReportsArchiveTable(reports) {
             </span>
           </td>
           <td class="p-4 text-center">
-            <a href="report_view.html?id=${r.id || subNo}" target="_blank" class="bg-[#a3c9a8] hover:bg-[#8eb894] text-slate-800 text-xs font-bold px-4 py-1.5 rounded-xl transition shadow-xs inline-flex items-center gap-1.5">
+            <a href="report_view.html?id=${encodeURIComponent(r.id || subNo)}" target="_blank" class="bg-[#a3c9a8] hover:bg-[#8eb894] text-slate-800 text-xs font-bold px-4 py-1.5 rounded-xl transition shadow-xs inline-flex items-center gap-1.5">
               <span>ดูรายงาน</span>
             </a>
             <div class="inline-flex items-center gap-1 ml-1">${manageButtonsHtml(r, subNo)}</div>
@@ -2448,18 +2456,18 @@ function renderReportsArchiveTable(reports) {
       return `
         <tr class="border-b border-slate-100 hover:bg-blue-50/20 text-xs transition">
           <td class="p-3.5 text-center font-bold text-slate-500 bg-slate-50/50">${reports.length - idx}</td>
-          <td class="p-3.5 text-center font-mono text-slate-700 font-medium">${formattedDate}</td>
-          <td class="p-3.5 font-bold text-slate-800">${foodName}</td>
-          <td class="p-3.5 text-center font-mono font-bold ${ecoli === 'ไม่พบเชื้อ' ? 'text-emerald-700' : (ecoli === '-' ? 'text-slate-400' : 'text-rose-700')}">${ecoli}</td>
-          <td class="p-3.5 text-center font-mono font-bold ${paeruginosa === 'ไม่พบเชื้อ' ? 'text-emerald-700' : (paeruginosa === '-' ? 'text-slate-400' : 'text-rose-700')}">${paeruginosa}</td>
+          <td class="p-3.5 text-center font-mono text-slate-700 font-medium">${escapeAttr(formattedDate)}</td>
+          <td class="p-3.5 font-bold text-slate-800">${escapeAttr(foodName)}</td>
+          <td class="p-3.5 text-center font-mono font-bold ${ecoli === 'ไม่พบเชื้อ' ? 'text-emerald-700' : (ecoli === '-' ? 'text-slate-400' : 'text-rose-700')}">${escapeAttr(ecoli)}</td>
+          <td class="p-3.5 text-center font-mono font-bold ${paeruginosa === 'ไม่พบเชื้อ' ? 'text-emerald-700' : (paeruginosa === '-' ? 'text-slate-400' : 'text-rose-700')}">${escapeAttr(paeruginosa)}</td>
           <td class="p-3.5 text-center">
             <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${isTested ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
               ${isTested ? 'ตรวจแล้ว' : 'รอตรวจ'}
             </span>
           </td>
-          <td class="p-3.5 text-slate-500">${notes}</td>
+          <td class="p-3.5 text-slate-500">${escapeAttr(notes)}</td>
           <td class="p-3.5 text-center">
-            <a href="report_view.html?id=${r.id || subNo}" target="_blank" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1 rounded-xl transition shadow-2xs inline-flex items-center gap-1">
+            <a href="report_view.html?id=${encodeURIComponent(r.id || subNo)}" target="_blank" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1 rounded-xl transition shadow-2xs inline-flex items-center gap-1">
               <span>ดูรายงาน</span>
             </a>
             <div class="inline-flex items-center gap-1 mt-1">${manageButtonsHtml(r, subNo)}</div>
@@ -2481,16 +2489,16 @@ function renderReportsArchiveTable(reports) {
 
       return `
         <tr class="border-b border-slate-100 hover:bg-slate-50 text-xs transition">
-          <td class="p-3.5 font-mono text-slate-700">${formattedDate}</td>
-          <td class="p-3.5 font-semibold text-slate-800">${departmentName}</td>
-          <td class="p-3.5 text-slate-700 font-medium">${specimenType}</td>
+          <td class="p-3.5 font-mono text-slate-700">${escapeAttr(formattedDate)}</td>
+          <td class="p-3.5 font-semibold text-slate-800">${escapeAttr(departmentName)}</td>
+          <td class="p-3.5 text-slate-700 font-medium">${escapeAttr(specimenType)}</td>
           <td class="p-3.5 text-center">
             <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold ${isTested ? 'bg-[#d4edda] text-[#155724]' : 'bg-amber-100 text-amber-800'}">
               ${isTested ? 'ตรวจแล้ว' : 'รอตรวจ'}
             </span>
           </td>
           <td class="p-3.5 text-center">
-            <a href="report_view.html?id=${r.id || subNo}" target="_blank" class="bg-[#c2dbc1]/50 hover:bg-[#a8caa7] text-slate-800 text-xs p-2 rounded-xl transition shadow-2xs inline-flex items-center justify-center">
+            <a href="report_view.html?id=${encodeURIComponent(r.id || subNo)}" target="_blank" class="bg-[#c2dbc1]/50 hover:bg-[#a8caa7] text-slate-800 text-xs p-2 rounded-xl transition shadow-2xs inline-flex items-center justify-center">
               <i class="far fa-eye text-slate-700"></i>
             </a>
             ${manageButtonsHtml(r, subNo)}
@@ -2514,14 +2522,14 @@ function renderReportsArchiveTable(reports) {
         <td class="p-3.5 text-center font-mono text-slate-700 font-semibold bg-slate-50/40">
           <div class="flex items-center justify-center gap-1">
             <i class="fas fa-calendar-day text-[10px] text-slate-400"></i>
-            <span>${formattedDate}</span>
+            <span>${escapeAttr(formattedDate)}</span>
           </div>
         </td>
 
         <!-- เลขที่เอกสาร -->
         <td class="p-3.5 font-mono text-emerald-950 font-bold">
           <span class="bg-slate-100 text-slate-800 px-2 py-0.5 rounded border border-slate-200 text-[11px]">
-            ${subNo}
+            ${escapeAttr(subNo)}
           </span>
         </td>
 
@@ -2529,19 +2537,19 @@ function renderReportsArchiveTable(reports) {
         <td class="p-3.5">
           <div class="font-bold text-slate-900 flex items-center gap-1.5">
             <i class="fas fa-location-dot text-emerald-600 text-xs shrink-0"></i>
-            <span>${targetWard}</span>
+            <span>${escapeAttr(targetWard)}</span>
           </div>
           <div class="text-[11px] text-slate-500 font-medium flex flex-wrap items-center gap-1.5 mt-0.5">
-            <span>ผู้ส่งตรวจ: <strong class="text-slate-700 font-semibold">${r.department}</strong></span>
+            <span>ผู้ส่งตรวจ: <strong class="text-slate-700 font-semibold">${escapeAttr(r.department)}</strong></span>
             <span class="text-slate-300">•</span>
-            <span class="text-emerald-700 font-semibold">${r.service_name || 'ตรวจวิเคราะห์สิ่งแวดล้อม'}</span>
+            <span class="text-emerald-700 font-semibold">${escapeAttr(r.service_name || 'ตรวจวิเคราะห์สิ่งแวดล้อม')}</span>
           </div>
         </td>
 
         <!-- จำนวนตัวอย่าง -->
         <td class="p-3.5 text-center">
           <span class="inline-block px-2.5 py-0.5 bg-slate-100 text-slate-700 rounded-full font-bold font-mono text-[11px] border border-slate-200">
-            ${sampleCount} รายการ
+            ${escapeAttr(sampleCount)} รายการ
           </span>
         </td>
 
@@ -2556,7 +2564,7 @@ function renderReportsArchiveTable(reports) {
         <!-- ปุ่มจัดการ -->
         <td class="p-3.5 text-center">
           <div class="flex items-center justify-center gap-1.5 flex-wrap">
-            <a href="report_view.html?id=${r.id || subNo}" target="_blank" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-3 py-1.5 rounded-xl transition shadow-2xs inline-flex items-center gap-1">
+            <a href="report_view.html?id=${encodeURIComponent(r.id || subNo)}" target="_blank" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-3 py-1.5 rounded-xl transition shadow-2xs inline-flex items-center gap-1">
               <i class="fas fa-file-lines"></i>
               <span>ดูรายงาน</span>
             </a>
@@ -2669,7 +2677,7 @@ async function editReportRecord(reportId) {
 
   const { value: form } = await Swal.fire({
     title: '<div class="text-left"><div class="text-xs text-[#6c5070] font-semibold">แก้ไขใบส่งตรวจ / ใบรายงานผล</div>'
-         + '<div class="text-base font-bold text-slate-900 mt-0.5 font-mono">' + (rep.submission_no || '') + '</div></div>',
+         + '<div class="text-base font-bold text-slate-900 mt-0.5 font-mono">' + escapeAttr(rep.submission_no) + '</div></div>',
     html:
       '<div class="text-left text-xs space-y-3 pt-1">'
       + '<div><label class="block font-semibold text-slate-700 mb-1">หน่วยงานส่งตรวจ</label>'
@@ -2690,7 +2698,7 @@ async function editReportRecord(reportId) {
       + '</select></div>'
       + '</div>'
       + '<div><label class="block font-semibold text-slate-700 mb-1">หมายเหตุ / ความเห็นทางเทคนิค</label>'
-      + '<textarea id="ed-remarks" rows="2" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs">' + (rep.remarks || '') + '</textarea></div>'
+      + '<textarea id="ed-remarks" rows="2" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs">' + escapeAttr(rep.remarks) + '</textarea></div>'
       + drugFieldsHtml(rep)
       + '</div>',
     width: 560,
@@ -2862,8 +2870,8 @@ async function deleteReportRecord(reportId) {
     title: 'ยืนยันการลบใบรายงานผล',
     html:
       '<div class="text-left text-xs text-slate-600 space-y-2">'
-      + '<div>เลขที่เอกสาร: <strong class="font-mono text-[#6c5070]">' + rep.submission_no + '</strong></div>'
-      + '<div>หน่วยงาน: <strong>' + (rep.department || '-') + '</strong></div>'
+      + '<div>เลขที่เอกสาร: <strong class="font-mono text-[#6c5070]">' + escapeAttr(rep.submission_no) + '</strong></div>'
+      + '<div>หน่วยงาน: <strong>' + escapeAttr(rep.department || '-') + '</strong></div>'
       + '<div>รายการตัวอย่างที่จะถูกลบด้วย: <strong class="text-rose-700">' + itemCount + ' รายการ</strong></div>'
       + (localOnly
           ? '<div class="mt-1 p-2 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-[11px]">'
@@ -2912,7 +2920,7 @@ async function deleteReportRecord(reportId) {
     icon: 'success',
     title: 'ลบเรียบร้อย',
     html: '<div class="text-xs text-slate-600">'
-        + '<div class="font-mono">' + rep.submission_no + '</div>'
+        + '<div class="font-mono">' + escapeAttr(rep.submission_no) + '</div>'
         + '<div class="mt-1 text-[11px]">' + (dbId ? 'ลบจากฐานข้อมูลกลางแล้ว' : 'ลบออกจากเครื่องแล้ว')
         + (removed ? ' • ล้างสำเนาในเครื่อง ' + removed + ' รายการ' : '') + '</div></div>',
     timer: 1800,
@@ -2977,8 +2985,8 @@ async function loadWaitingQueueIntoGrid() {
 
   select.innerHTML = `<option value="">-- เลือกใบส่งตรวจที่ต้องการลงผล (${pendingReports.length} รายการ) --</option>` +
     pendingReports.map(r => `
-      <option value="${r.id || r.submission_no}">
-        [${isWaitingReport(r) ? '⏳ รอตรวจ' : '✅ ตรวจแล้ว'}] ${r.submission_no || r.id} - ${r.ward_room || r.department} (${r.service_name})
+      <option value="${escapeAttr(r.id || r.submission_no)}">
+        [${isWaitingReport(r) ? '⏳ รอตรวจ' : '✅ ตรวจแล้ว'}] ${escapeAttr(r.submission_no || r.id)} - ${escapeAttr(r.ward_room || r.department)} (${escapeAttr(r.service_name)})
       </option>
     `).join('');
 
@@ -3066,12 +3074,9 @@ function buildGridField(field, value) {
   }
 
   if (field.type === 'growth' || field.type === 'negative') {
-    const isGrowth = /^(growth|พบเชื้อ|fail)/i.test(v);
-    const optNo = field.type === 'negative' ? 'ไม่พบเชื้อ' : 'No growth';
-    const optYes = field.type === 'negative' ? 'พบเชื้อ' : 'Growth';
     return '<select data-field="' + field.key + '" class="grid-input w-full px-2 py-1.5 rounded-lg border border-emerald-300 font-bold text-xs bg-white">'
-      + '<option value="' + optNo + '"' + (!isGrowth ? ' selected' : '') + '>✅ ' + optNo + '</option>'
-      + '<option value="' + optYes + '"' + (isGrowth ? ' selected' : '') + '>⚠️ ' + optYes + '</option>'
+      + window.cultureOptions(field.type, v).map(o => '<option value="' + escapeAttr(o.value) + '"'
+        + (o.selected ? ' selected' : '') + '>' + escapeAttr(o.label) + '</option>').join('')
       + '</select>';
   }
 
@@ -3100,7 +3105,7 @@ async function loadSubmissionIntoAdminGrid(reportId) {
     activeSubmissionData = null;
     if (metaEl) metaEl.innerHTML = '';
     const msg = (res && res.error && res.error.message) || 'ไม่พบใบรายงาน';
-    if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="p-6 text-center text-rose-600 text-xs">โหลดใบส่งตรวจไม่สำเร็จ: ' + msg + '</td></tr>';
+    if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="p-6 text-center text-rose-600 text-xs">โหลดใบส่งตรวจไม่สำเร็จ: ' + escapeAttr(msg) + '</td></tr>';
     return;
   }
 
@@ -3127,9 +3132,9 @@ async function loadSubmissionIntoAdminGrid(reportId) {
   if (metaEl) {
     metaEl.innerHTML =
       '<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-[#f2f8f2] p-4 rounded-2xl border border-[#c2dbc1]">'
-      + '<div><span class="text-[#78687e] block">เลขที่เอกสาร:</span> <strong class="font-mono text-[#6c5070]">' + (report.submission_no || report.id) + '</strong></div>'
-      + '<div><span class="text-[#78687e] block">หน่วยงาน / สถานที่:</span> <strong>' + (report.ward_room || report.department || '-') + '</strong></div>'
-      + '<div><span class="text-[#78687e] block">บริการ:</span> <strong>' + (report.service_name || report.service_code) + '</strong></div>'
+      + '<div><span class="text-[#78687e] block">เลขที่เอกสาร:</span> <strong class="font-mono text-[#6c5070]">' + escapeAttr(report.submission_no || report.id) + '</strong></div>'
+      + '<div><span class="text-[#78687e] block">หน่วยงาน / สถานที่:</span> <strong>' + escapeAttr(report.ward_room || report.department || '-') + '</strong></div>'
+      + '<div><span class="text-[#78687e] block">บริการ:</span> <strong>' + escapeAttr(report.service_name || report.service_code) + '</strong></div>'
       + '<div><span class="text-[#78687e] block">สถานะปัจจุบัน:</span> <strong>' + statusLabel + '</strong></div>'
       + '</div>';
   }
@@ -3157,7 +3162,7 @@ async function loadSubmissionIntoAdminGrid(reportId) {
     const no = item.item_no || idx + 1;
     let row = '<tr class="border-b border-slate-200 hover:bg-[#f2f8f2]/50 text-xs transition"'
       + ' data-item-idx="' + idx + '" data-item-id="' + escapeAttr(item.id) + '" data-item-no="' + escapeAttr(no) + '">'
-      + '<td class="p-2.5 text-center font-bold text-slate-500 bg-slate-50">' + no + '</td>';
+      + '<td class="p-2.5 text-center font-bold text-slate-500 bg-slate-50">' + escapeAttr(no) + '</td>';
 
     schema.subjects.forEach(c => {
       const fallback = (c.key === 'ward_name') ? (report.ward_room || report.department || '') : '';
@@ -3172,7 +3177,8 @@ async function loadSubmissionIntoAdminGrid(reportId) {
 
     row += '<td class="p-2.5 text-center">'
       + '<select data-field="item_result" class="grid-result px-2.5 py-1.5 rounded-lg border font-bold text-xs bg-emerald-50 text-emerald-800 border-emerald-300">'
-      + '<option value="pass"' + (item.item_result !== 'fail' ? ' selected' : '') + '>✅ ผ่านเกณฑ์ (Pass)</option>'
+      + '<option value=""' + (!['pass', 'fail'].includes(item.item_result) ? ' selected' : '') + '>— ยังไม่ลงผล —</option>'
+      + '<option value="pass"' + (item.item_result === 'pass' ? ' selected' : '') + '>✅ ผ่านเกณฑ์ (Pass)</option>'
       + '<option value="fail"' + (item.item_result === 'fail' ? ' selected' : '') + '>⚠️ ตกเกณฑ์ (Fail)</option>'
       + '</select></td>';
 
@@ -3183,20 +3189,84 @@ async function loadSubmissionIntoAdminGrid(reportId) {
   }).join('');
 }
 
+/** เติมผลปกติเฉพาะแถวที่ยังไม่ลงผล — ไม่แตะแถวที่ลงผลไว้แล้วหรือแถวที่พบเชื้อ */
 function fastPassAllGridRows() {
-  // ตั้งผ่านเกณฑ์ทุกแถว รองรับทุกบริการ (ช่องตัวเลข -> 0, ช่อง Growth -> No growth/ไม่พบเชื้อ)
+  let filled = 0, skipped = 0;
   document.querySelectorAll("#admin-grid-tbody tr[data-item-idx]").forEach(tr => {
-    tr.querySelectorAll("[data-field]").forEach(el => {
-      const f = el.dataset.field;
-      if (f === "item_result") { el.value = "pass"; return; }
-      if (f !== "bacteria_count" && f !== "fungus_count") return;
-      if (el.tagName === "SELECT") { el.selectedIndex = 0; }
-      else if (!el.value || el.value === "-") { el.value = el.getAttribute("list") === "culture-result-options" ? "No growth after 3 day" : "0"; }
+    const verdict = tr.querySelector('[data-field="item_result"]');
+    const results = Array.from(tr.querySelectorAll('[data-field="bacteria_count"], [data-field="fungus_count"]'));
+    const hasPositive = results.some(el => ['found', 'count'].includes(window.cultureFinding(el.value)));
+    if (!verdict || verdict.value || hasPositive) { skipped++; return; }
+    results.forEach(el => {
+      if (window.cultureFinding(el.value) !== 'blank') return;
+      if (el.tagName === 'SELECT') el.selectedIndex = 1;
+      else el.value = el.getAttribute('list') === 'culture-result-options' ? 'No growth after 3 day' : '0';
     });
+    verdict.value = 'pass';
+    filled++;
   });
-  Swal.fire({ icon: "success", title: "ตั้งค่าผลผ่านเกณฑ์ทุกรายการแล้ว", timer: 1000, showConfirmButton: false });
+  Swal.fire({
+    icon: filled ? 'success' : 'info',
+    title: `เติมผลผ่านเกณฑ์ ${filled} แถว`,
+    text: skipped ? `ข้าม ${skipped} แถวที่ลงผลไว้แล้วหรือพบเชื้อ` : '',
+    timer: 1800, showConfirmButton: false
+  });
 }
 window.fastPassAllGridRows = fastPassAllGridRows;
+
+/**
+ * เขียนผลลงฐานข้อมูล คืน '' เมื่อสำเร็จครบ หรือข้อความอธิบายเมื่อไม่สำเร็จ
+ *
+ * RLS ที่ปฏิเสธ UPDATE ไม่คืน error แต่แก้ 0 แถว จึงต้องต่อ .select() แล้วนับแถวเสมอ
+ * ห้ามลบรายการที่ไม่อยู่ในตาราง: เดิมลบทิ้งแม้บันทึกค้างกลางคัน ผลที่เหลือหายถาวร
+ */
+async function saveGridResults(reportId, items, header) {
+  if (!window.supabaseClient) return 'เชื่อมต่อฐานข้อมูลไม่ได้';
+  if (!reportId || String(reportId).startsWith('REP-')) return 'ใบนี้อยู่เฉพาะในเครื่องนี้ ยังไม่ขึ้นระบบกลาง จึงออกผลไม่ได้';
+  const db = window.supabaseClient;
+
+  const { data: existing, error: readErr } = await db.from('report_items').select('id, item_no').eq('report_id', reportId);
+  if (readErr) return 'อ่านรายการตัวอย่างไม่สำเร็จ: ' + readErr.message;
+
+  const rows = existing || [];
+  const target = (it) => rows.find(r => String(r.id) === String(it.id))
+    || (it.id ? null : rows.find(r => Number(r.item_no) === Number(it.item_no)));
+  const matched = new Set(items.map(target).filter(Boolean).map(r => r.id));
+  // ใบที่ไม่มีรายการในฐานข้อมูลเลย = ตอนส่งตรวจรายการย่อยบันทึกไม่สำเร็จ ให้เพิ่มจากตารางได้
+  if (rows.length && (matched.size !== rows.length || matched.size !== items.length)) {
+    return 'รายการตัวอย่างในฐานข้อมูลเปลี่ยนไปจากที่เปิดไว้ กรุณาเปิดใบนี้ใหม่แล้วตรวจอีกครั้ง';
+  }
+
+  for (const it of items) {
+    const payload = {
+      item_no: it.item_no,
+      location_name: it.location_name,
+      sample_description: it.sample_description,
+      bacteria_count: String(it.bacteria_count),
+      fungus_count: String(it.fungus_count),
+      item_result: it.item_result,
+      remarks: it.notes || ''
+    };
+    const row = target(it);
+    const { data, error } = row
+      ? await db.from('report_items').update(payload).eq('id', row.id).select('id')
+      : await db.from('report_items').insert([{ ...payload, report_id: reportId }]).select('id');
+    if (error || !(data || []).length) {
+      return `บันทึกแถวที่ ${it.item_no} ไม่สำเร็จ: ${(error && error.message) || 'ไม่มีแถวใดถูกแก้ไข (อาจไม่มีสิทธิ์)'}`;
+    }
+    it.id = data[0].id;
+  }
+
+  // ใช้ 'completed' เป็นค่าหลัก ให้ตรงกับใบเดิมทั้งหมดและนโยบาย RLS
+  let lastErr = null;
+  for (const status of ['completed', 'tested']) {
+    const { data, error } = await db.from('reports').update({ ...header, status }).eq('id', reportId).select('id');
+    if (!error && (data || []).length) { header.status = status; return ''; }
+    lastErr = error;
+    if (!error || !(error.code === '23514' || /check constraint/i.test(error.message || ''))) break;
+  }
+  return 'ผลรายตัวอย่างบันทึกแล้ว แต่ปิดใบไม่สำเร็จ: ' + ((lastErr && lastErr.message) || 'ไม่มีแถวใดถูกแก้ไข (อาจไม่มีสิทธิ์)');
+}
 
 async function handleAdminSaveResults() {
   if (!activeSubmissionData) {
@@ -3226,7 +3296,7 @@ async function handleAdminSaveResults() {
         field[el.dataset.field] = String(el.value ?? '').trim();
       });
 
-      const res = field.item_result || 'pass';
+      const res = field.item_result || '';
       if (res === 'fail') hasFail = true;
 
       // ค่าที่บันทึกไว้ตอนส่งตรวจ ใช้เป็นตัวยืนเมื่อช่องในตารางถูกล้าง
@@ -3234,7 +3304,9 @@ async function handleAdminSaveResults() {
       //    ที่หน่วยงานกรอกไว้ตอนส่งตรวจ ด้วยชื่อที่ไม่มีใครเคยกรอก
       const itemNo = parseInt(tr.dataset.itemNo, 10) || idx + 1;
       const saved = (activeSubmissionData.report_items || activeSubmissionData.items || [])
-        .find(x => (x.item_no || 0) === itemNo) || {};
+        .find(x => (tr.dataset.itemId ? String(x.id) === tr.dataset.itemId : (x.item_no || 0) === itemNo)) || {};
+      // ช่องที่ตารางของบริการนี้ไม่แสดง ต้องคงค่าเดิม (เช่น เชื้อราของ DRG-08) ห้ามเขียนทับด้วย '-'
+      const result = (k) => (field[k] !== undefined ? field[k] : String(saved[k] ?? '')) || '-';
 
       const ward = field.ward_name || saved.ward_name
                 || (saved.raw_data && saved.raw_data.ward_name)
@@ -3242,12 +3314,13 @@ async function handleAdminSaveResults() {
       const loc = field.location_name || saved.location_name || '';
 
       updatedItems.push({
-        item_no: parseInt(tr.dataset.itemNo, 10) || idx + 1,
+        id: tr.dataset.itemId || null,
+        item_no: itemNo,
         ward_name: ward,
         location_name: loc,
         sample_description: field.sample_description || `${ward} - ${loc}`,
-        bacteria_count: field.bacteria_count !== undefined && field.bacteria_count !== '' ? field.bacteria_count : '-',
-        fungus_count: field.fungus_count !== undefined && field.fungus_count !== '' ? field.fungus_count : '-',
+        bacteria_count: result('bacteria_count'),
+        fungus_count: result('fungus_count'),
         item_result: res,
         notes: field.remarks || ''
       });
@@ -3259,13 +3332,14 @@ async function handleAdminSaveResults() {
     }
 
     // ผลที่พิมพ์กับช่องผ่าน/ตกเกณฑ์ต้องไม่ขัดกัน ไม่งั้นใบรายงานกับอีเมลจะแจ้งผลคนละอย่าง
+    const resultFields = getGridSchema(activeSubmissionData.service_code).results;
     const conflicts = updatedItems
-      .map(it => ({ no: it.item_no, why: window.cultureConflict(it, activeSubmissionData.service_code, it.item_result === 'fail') }))
+      .map(it => ({ no: it.item_no, why: window.missingResult(it, resultFields) || window.cultureConflict(it, activeSubmissionData.service_code, it.item_result === 'fail') }))
       .filter(c => c.why);
     if (conflicts.length) {
       Swal.fire({
         icon: 'warning',
-        title: 'ยังบันทึกไม่ได้ — ผลตรวจขัดกัน',
+        title: 'ยังบันทึกไม่ได้ — ผลตรวจไม่ครบหรือขัดกัน',
         html: '<div class="text-xs text-left space-y-1">'
           + conflicts.map(c => `<div>แถวที่ ${escapeAttr(c.no)}: ${escapeAttr(c.why)}</div>`).join('')
           + '<div class="pt-2 text-slate-500">ค่าที่คีย์ไว้ยังอยู่ แก้แถวข้างต้นแล้วกดบันทึกอีกครั้ง</div></div>',
@@ -3285,79 +3359,29 @@ async function handleAdminSaveResults() {
       remarks: document.getElementById('grid-remarks')?.value || (overallResult === 'pass' ? 'ผลการตรวจวิเคราะห์คุณภาพอากาศ (Settle Plate) เป็นไปตามเกณฑ์มาตรฐานความปลอดภัยทางชีวภาพ' : 'พบปริมาณเชื้อแบคทีเรียหรือเชื้อราเกินเกณฑ์มาตรฐาน แนะนำทำความสะอาดและตรวจสอบระบบระบายอากาศ')
     };
 
-    activeSubmissionData.report_items = updatedItems;
-    activeSubmissionData.status = 'tested';
-    activeSubmissionData.overall_result = overallResult;
-    activeSubmissionData.reported_date = updatePayload.reported_date;
-    activeSubmissionData.reporter_name = updatePayload.reporter_name;
-    activeSubmissionData.approver_name = updatePayload.approver_name;
-    activeSubmissionData.remarks = updatePayload.remarks;
+    // ==========================================================================
+    // บันทึกลงฐานข้อมูลกลาง: ผลรายตัวอย่างก่อน แล้วค่อยปิดใบ
+    // ถ้าผลบันทึกไม่ครบ ใบต้องไม่เปลี่ยนสถานะ ไม่แจ้งเตือน และหน้าจอต้องไม่บอกว่าสำเร็จ
+    // ==========================================================================
+    const saveError = await saveGridResults(activeSubmissionData.id, updatedItems, updatePayload);
+    if (saveError) {
+      Swal.fire({
+        icon: 'error',
+        title: 'บันทึกผลไม่สำเร็จ',
+        text: saveError + ' — ค่าที่คีย์ไว้ยังอยู่บนหน้าจอ ใบนี้ยังไม่ถูกออกผลจากการกดครั้งนี้',
+        confirmButtonColor: '#6c5070'
+      });
+      return;
+    }
 
-    // Update in Mock LocalStorage as well
+    // ถึงตรงนี้ฐานข้อมูลบันทึกครบแล้ว จึงค่อยเปลี่ยนข้อมูลในหน้าจอและในเครื่อง
+    Object.assign(activeSubmissionData, updatePayload, { report_items: updatedItems });
+
     const localReports = JSON.parse(localStorage.getItem('TUH_MOCK_REPORTS_V3') || '[]');
     const idx = localReports.findIndex(r => r.id === activeSubmissionData.id || r.submission_no === activeSubmissionData.submission_no);
     if (idx !== -1) {
       localReports[idx] = { ...localReports[idx], ...updatePayload, report_items: updatedItems };
       localStorage.setItem('TUH_MOCK_REPORTS_V3', JSON.stringify(localReports));
-    }
-
-    // ==========================================================================
-    // บันทึกลงฐานข้อมูลจริง — แก้ 2 บั๊กสำคัญ:
-    //   1) เดิมอัปเดตเฉพาะส่วนหัว ไม่เคยบันทึกผลรายตัวอย่าง → ค่า CFU ที่คีย์หายหมด
-    //   2) status: 'tested' ถูก CHECK constraint ปฏิเสธ (ค่าที่รับคือ 'completed')
-    //      และเดิมไม่ได้เช็ค error → สถานะไม่เคยเปลี่ยนเป็น "ตรวจแล้ว"
-    // ==========================================================================
-    let saveWarning = '';
-
-    if (window.supabaseClient && activeSubmissionData.id && !String(activeSubmissionData.id).startsWith('REP-')) {
-      let headerSaved = false, lastErr = null;
-
-      // ใช้ 'completed' เป็นค่าหลัก ให้ตรงกับใบเดิมทั้งหมดและนโยบาย RLS
-      for (const candidate of ['completed', 'tested']) {
-        const { error } = await window.supabaseClient
-          .from('reports')
-          .update({ ...updatePayload, status: candidate })
-          .eq('id', activeSubmissionData.id);
-        if (!error) { headerSaved = true; activeSubmissionData.status = candidate; break; }
-        lastErr = error;
-        const isCheck = error.code === '23514' || /violates check constraint/i.test(error.message || '');
-        if (!isCheck) break;
-      }
-
-      if (!headerSaved) {
-        saveWarning = `บันทึกสถานะไม่สำเร็จ: ${(lastErr && lastErr.message) || 'ไม่ทราบสาเหตุ'}`;
-        console.error('❌', saveWarning);
-      } else {
-        // บันทึกผลรายตัวอย่างกลับเข้าแถวเดิม — จับคู่ด้วย item_no กันรายการซ้ำ
-        const { data: existingRows, error: fetchErr } = await window.supabaseClient
-          .from('report_items').select('id, item_no').eq('report_id', activeSubmissionData.id);
-
-        if (fetchErr) {
-          saveWarning = `อ่านรายการตัวอย่างเดิมไม่สำเร็จ: ${fetchErr.message}`;
-        } else {
-          const byItemNo = new Map((existingRows || []).map(r => [Number(r.item_no), r.id]));
-          for (const item of updatedItems) {
-            const payload = {
-              item_no: item.item_no,
-              location_name: item.location_name,
-              sample_description: item.sample_description,
-              bacteria_count: String(item.bacteria_count ?? '-'),
-              fungus_count: String(item.fungus_count ?? '-'),
-              item_result: item.item_result,
-              remarks: item.notes || ''
-            };
-            const existingId = byItemNo.get(Number(item.item_no));
-            const { error: itemErr } = existingId
-              ? await window.supabaseClient.from('report_items').update(payload).eq('id', existingId)
-              : await window.supabaseClient.from('report_items').insert([{ ...payload, report_id: activeSubmissionData.id }]);
-            if (itemErr) { saveWarning = `บันทึกผลรายตัวอย่างไม่สำเร็จ: ${itemErr.message}`; break; }
-            byItemNo.delete(Number(item.item_no));
-          }
-          for (const leftoverId of byItemNo.values()) {
-            await window.supabaseClient.from('report_items').delete().eq('id', leftoverId);
-          }
-        }
-      }
     }
 
     // อัปเดตสำเนาในเครื่อง ไม่งั้นสถานะ "รอตรวจ" จะค้าง
@@ -3371,13 +3395,11 @@ async function handleAdminSaveResults() {
     } catch (e) { console.warn(e); }
 
     // ไม่ส่งผลทางอีเมลแล้ว
-
+    // แจ้งเตือนไม่สำเร็จ ไม่ได้แปลว่าบันทึกไม่สำเร็จ จึงบอกแยกกัน
+    let notifyWarning = '';
     if (window.NotifyService) {
-      await window.NotifyService.sendReportNotification({
-        ...activeSubmissionData,
-        overall_result: overallResult,
-        remarks: updatePayload.remarks
-      });
+      const sent = await window.NotifyService.notify('result', activeSubmissionData.id).catch(() => null);
+      if (!sent || !sent.success) notifyWarning = 'บันทึกผลแล้ว แต่ส่งแจ้งเตือนไม่สำเร็จ กรุณาแจ้งหน่วยงานเอง';
     }
 
     Swal.fire({
@@ -3385,11 +3407,12 @@ async function handleAdminSaveResults() {
       title: 'บันทึกและออกผลตรวจสำเร็จ',
       html: `
         <div class="text-xs text-[#78687e] space-y-2 text-left bg-[#faf7f5] p-3.5 rounded-2xl border border-[#6c5070]/15 mt-2">
-          <div>เลขที่เอกสาร: <strong class="font-mono text-[#6c5070]">${activeSubmissionData.submission_no}</strong></div>
-          <div>หน่วยงาน / สถานที่: <strong class="text-[#342838]">${activeSubmissionData.ward_room || activeSubmissionData.department}</strong></div>
+          <div>เลขที่เอกสาร: <strong class="font-mono text-[#6c5070]">${escapeAttr(activeSubmissionData.submission_no)}</strong></div>
+          <div>หน่วยงาน / สถานที่: <strong class="text-[#342838]">${escapeAttr(activeSubmissionData.ward_room || activeSubmissionData.department)}</strong></div>
           <div>สถานะ: <span class="bg-[#f2f8f2] text-[#3d5e3c] font-bold px-2 py-0.5 rounded-full text-[11px] border border-[#dbe9da]">ตรวจแล้ว (Tested)</span></div>
           <div>ผลการประเมิน: <strong>${overallResult === 'pass' ? '✅ ผ่านเกณฑ์' : '⚠️ ตกเกณฑ์'}</strong></div>
-          ${saveWarning ? `<div class="mt-2 text-[11px] text-[#b8860b] bg-[#fefaf0] border border-[#fde8a8] rounded-xl p-2.5"><i class="fas fa-triangle-exclamation mr-1"></i> ${saveWarning}</div>` : `<div class="text-[#3d5e3c] font-semibold"><i class="fas fa-circle-check mr-1"></i> บันทึกผลรายตัวอย่าง ${updatedItems.length} รายการ เรียบร้อย</div>`}
+          <div class="text-[#3d5e3c] font-semibold"><i class="fas fa-circle-check mr-1"></i> บันทึกผลรายตัวอย่าง ${updatedItems.length} รายการ เรียบร้อย</div>
+          ${notifyWarning ? `<div class="mt-2 text-[11px] text-[#b8860b] bg-[#fefaf0] border border-[#fde8a8] rounded-xl p-2.5"><i class="fas fa-triangle-exclamation mr-1"></i> ${notifyWarning}</div>` : ''}
         </div>
       `,
       confirmButtonText: '<i class="fas fa-file-lines mr-1"></i> ไปดูตารางรายงานผลตรวจ ➔',
@@ -3415,15 +3438,6 @@ window.handleAdminSaveResults = handleAdminSaveResults;
 // NOTIFICATIONS & EMAIL
 // ==============================================================================
 // ยกเลิกการแจ้งผลตรวจทางอีเมลแล้ว
-
-async function sendWebhookNotification({ title, message }) {
-  if (window.NotifyService) {
-    const fullText = `🏥 <b>[TUH Microbiology Alert]</b>\n<b>${title}</b>\n━━━━━━━━━━━━━━━━━━━━━\n${message}\n━━━━━━━━━━━━━━━━━━━━━\n🌐 ${window.location.origin}/workflow.html`;
-    return await window.NotifyService.broadcastMessage(fullText);
-  }
-  console.log('🔔 Webhook Alert:', title, message);
-  return true;
-}
 
 // ==============================================================================
 // LIVE SUPABASE HEALTH CHECK

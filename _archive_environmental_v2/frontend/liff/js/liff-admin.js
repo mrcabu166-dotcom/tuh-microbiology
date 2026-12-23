@@ -44,7 +44,9 @@ function fmtThaiShort(iso) {
   return isNaN(d) ? String(iso) : `${d.getDate()} ${TH_MONTHS_A[d.getMonth()]} ${d.getFullYear() + 543}`;
 }
 const todayISO = () => new Date().toISOString().slice(0, 10);
-const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+/** ค่าที่ส่งเข้า onclick="fn(...)" — คืนมาพร้อมเครื่องหมายคำพูดแล้ว ห้ามครอบซ้ำ */
+const jsArg = (v) => esc(JSON.stringify(String(v == null ? '' : v)));
 
 /* ============================================================================
  * 1) ประตูล็อกอิน — ต้องเป็นเจ้าหน้าที่เท่านั้น
@@ -242,7 +244,7 @@ function renderQueue() {
     const n = (r.report_items && r.report_items[0] && r.report_items[0].count) || 0;
     const fromLine = r.source === 'liff' || r.line_user_id;
     const waiting = isWaitingStatus(r.status);
-    return `<button type="button" onclick="openSubmission('${r.id}')" data-qid="${r.id}"
+    return `<button type="button" onclick="openSubmission(${jsArg(r.id)})" data-qid="${esc(r.id)}"
       class="queue-row w-full text-left px-4 py-3 border-b border-slate-100 hover:bg-[#f7f2f8] transition">
       <div class="flex items-center justify-between gap-2">
         <span class="font-mono font-bold text-sm text-[#342838]">${esc(r.submission_no)}</span>
@@ -352,12 +354,8 @@ function fieldInput(f, value, row) {
   const common = `data-field="${f.key}" data-row="${row}" onkeydown="gridKey(event)" class="grid-cell w-full px-2 py-2 rounded-lg border border-emerald-300 text-sm text-center font-bold outline-none focus:ring-2 focus:ring-emerald-400 focus:border-emerald-500"`;
 
   if (f.type === 'growth' || f.type === 'negative') {
-    const no = f.type === 'negative' ? 'ไม่พบเชื้อ' : 'No growth';
-    const yes = f.type === 'negative' ? 'พบเชื้อ' : 'Growth';
-    const isYes = /^(growth|พบเชื้อ|fail)/i.test(v);
-    return `<select ${common} onchange="syncVerdict(${row})">
-      <option value="${no}"${isYes ? '' : ' selected'}>✅ ${no}</option>
-      <option value="${yes}"${isYes ? ' selected' : ''}>⚠️ ${yes}</option></select>`;
+    return `<select ${common} onchange="syncVerdict(${row})">${window.cultureOptions(f.type, v).map(o =>
+      `<option value="${esc(o.value)}"${o.selected ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
   }
   // น้ำ/พื้นผิวเก็บเป็น "ชื่อเชื้อ" ถ้าใช้ dropdown ชื่อเชื้อเดิมจะถูกบันทึกทับเป็น No growth
   if (f.type === 'culture') {
@@ -411,7 +409,8 @@ function renderGridBody() {
       <td class="px-3 py-2 border-b border-slate-100">
         <select data-field="item_result" data-row="${i}" onkeydown="gridKey(event)"
                 class="grid-cell w-full px-2 py-2 rounded-lg border text-xs font-bold outline-none ${String(it.item_result) === 'fail' ? 'border-rose-300 text-rose-700 bg-rose-50' : 'border-emerald-300 text-emerald-700 bg-white'}">
-          <option value="pass"${String(it.item_result) === 'fail' ? '' : ' selected'}>✅ ผ่าน</option>
+          <option value=""${['pass', 'fail'].includes(String(it.item_result)) ? '' : ' selected'}>— ยังไม่ลงผล —</option>
+          <option value="pass"${String(it.item_result) === 'pass' ? ' selected' : ''}>✅ ผ่าน</option>
           <option value="fail"${String(it.item_result) === 'fail' ? ' selected' : ''}>⚠️ ไม่ผ่าน</option>
         </select></td>
       <td class="px-3 py-2 border-b border-slate-100">
@@ -447,31 +446,41 @@ function gridKey(ev) {
 
 /** ลงผลว่าพบเชื้อแล้วให้ช่องสรุปผลเด้งเป็น "ไม่ผ่าน" อัตโนมัติ */
 function syncVerdict(row) {
-  const growth = Admin.schema.some(f => {
+  const findings = Admin.schema.map(f => {
     const el = document.querySelector(`.grid-cell[data-field="${f.key}"][data-row="${row}"]`);
-    return el && window.cultureFinding(el.value) === 'found';
+    return el ? window.cultureFinding(el.value) : 'blank';
   });
   const verdict = document.querySelector(`.grid-cell[data-field="item_result"][data-row="${row}"]`);
   if (!verdict) return;
-  verdict.value = growth ? 'fail' : 'pass';
+  // จำนวนเชื้อ (count) ให้คนตัดสินเอง ส่วนแถวที่ยังกรอกไม่ครบต้องยังไม่ขึ้นว่าผ่าน
+  if (findings.includes('found')) verdict.value = 'fail';
+  else if (findings.includes('blank')) verdict.value = '';
+  else if (!findings.includes('count')) verdict.value = 'pass';
+  const fail = verdict.value === 'fail';
   verdict.className = verdict.className.replace(/border-(rose|emerald)-300 text-(rose|emerald)-700 bg-(rose-50|white)/,
-    growth ? 'border-rose-300 text-rose-700 bg-rose-50' : 'border-emerald-300 text-emerald-700 bg-white');
+    fail ? 'border-rose-300 text-rose-700 bg-rose-50' : 'border-emerald-300 text-emerald-700 bg-white');
 }
 
-/** เติมค่าปกติให้ทุกแถวในคลิกเดียว แล้วค่อยแก้เฉพาะแถวที่ผิดปกติ */
+/** เติมค่าปกติเฉพาะแถวที่ยังไม่ลงผล — ไม่แตะแถวที่ลงผลไว้แล้วหรือแถวที่พบเชื้อ */
 function fillAllPass() {
   if (!Admin.isAdmin) return;
-  document.querySelectorAll('#grid-tbody tr').forEach((tr, i) => {
-    Admin.schema.forEach(f => {
-      const el = tr.querySelector(`.grid-cell[data-field="${f.key}"]`);
-      if (!el) return;
-      if (el.tagName === 'SELECT') el.selectedIndex = 0;
-      else if (!el.value) el.value = f.type === 'culture' ? 'No growth after 3 day' : '0';
-    });
+  let filled = 0, skipped = 0;
+  document.querySelectorAll('#grid-tbody tr[data-item-no]').forEach(tr => {
     const verdict = tr.querySelector('.grid-cell[data-field="item_result"]');
-    if (verdict) verdict.value = 'pass';
+    const cells = Admin.schema.map(f => [f, tr.querySelector(`.grid-cell[data-field="${f.key}"]`)]).filter(c => c[1]);
+    const hasPositive = cells.some(([, el]) => ['found', 'count'].includes(window.cultureFinding(el.value)));
+    if (!verdict || verdict.value || hasPositive) { skipped++; return; }
+    cells.forEach(([f, el]) => {
+      if (window.cultureFinding(el.value) !== 'blank') return;
+      if (el.tagName === 'SELECT') el.selectedIndex = 1;
+      else el.value = f.type === 'culture' ? 'No growth after 3 day' : '0';
+    });
+    verdict.value = 'pass';
+    filled++;
   });
-  Swal.fire({ icon: 'success', title: 'เติมค่าปกติให้ทุกแถวแล้ว', text: 'แก้เฉพาะแถวที่ผิดปกติ แล้วกดบันทึกผล', timer: 1600, showConfirmButton: false });
+  Swal.fire({ icon: filled ? 'success' : 'info', title: `เติมค่าปกติ ${filled} แถว`,
+    text: skipped ? `ข้าม ${skipped} แถวที่ลงผลไว้แล้วหรือพบเชื้อ` : 'แก้เฉพาะแถวที่ผิดปกติ แล้วกดบันทึกผล',
+    timer: 1800, showConfirmButton: false });
 }
 
 /* ============================================================================
@@ -505,13 +514,17 @@ async function saveResults() {
   const items = rows.map((tr, i) => {
     const f = {};
     tr.querySelectorAll('.grid-cell').forEach(el => { f[el.dataset.field] = String(el.value ?? '').trim(); });
+    const itemNo = parseInt(tr.dataset.itemNo, 10) || i + 1;
+    const saved = (Admin.active.report_items || []).find(x => Number(x.item_no) === itemNo) || {};
+    // ช่องที่ตารางของบริการนี้ไม่แสดง ต้องคงค่าเดิม ห้ามเขียนทับด้วย '-'
+    const keep = (k) => (f[k] !== undefined ? f[k] : String(saved[k] ?? '')) || '-';
     return {
-      item_no: parseInt(tr.dataset.itemNo, 10) || i + 1,
+      item_no: itemNo,
       location_name: f.location_name || `จุดตรวจที่ ${i + 1}`,
       sample_description: f.sample_description || '',
-      bacteria_count: f.bacteria_count || '-',
-      fungus_count: f.fungus_count || '-',
-      item_result: f.item_result || 'pass',
+      bacteria_count: keep('bacteria_count'),
+      fungus_count: keep('fungus_count'),
+      item_result: f.item_result || '',
       // ⚠️ ตาราง report_items บนฐานข้อมูลจริงใช้ชื่อคอลัมน์ 'remarks' (ไม่ใช่ 'notes')
       //    ถ้าส่งชื่อผิด PostgREST จะปฏิเสธทั้งแถว -> ผลตรวจไม่ถูกบันทึกแบบเงียบ ๆ
       remarks: f.remarks || ''
@@ -522,12 +535,12 @@ async function saveResults() {
 
   // ผลที่พิมพ์กับช่องสรุปผลต้องไม่ขัดกัน ไม่งั้นใบรายงานกับอีเมลจะแจ้งผลคนละอย่าง
   const conflicts = items
-    .map(it => ({ no: it.item_no, why: window.cultureConflict(it, Admin.active.service_code, it.item_result === 'fail') }))
+    .map(it => ({ no: it.item_no, why: window.missingResult(it, Admin.schema) || window.cultureConflict(it, Admin.active.service_code, it.item_result === 'fail') }))
     .filter(c => c.why);
   if (conflicts.length) {
     return Swal.fire({
       icon: 'warning',
-      title: 'ยังบันทึกไม่ได้ — ผลตรวจขัดกัน',
+      title: 'ยังบันทึกไม่ได้ — ผลตรวจไม่ครบหรือขัดกัน',
       html: '<div class="text-left text-sm text-slate-600 leading-relaxed">'
           + conflicts.map(c => '<div>แถวที่ ' + esc(c.no) + ': ' + esc(c.why) + '</div>').join('')
           + '<div class="mt-2 text-xs text-slate-500">ค่าที่คีย์ไว้ยังอยู่ แก้แถวข้างต้นแล้วกดบันทึกอีกครั้ง</div></div>',
@@ -547,9 +560,10 @@ async function saveResults() {
     if (it.item_result !== 'pass') return;
     Object.keys(limits).forEach(k => {
       const lim = limits[k];
-      const n = parseFloat(it[k]);
-      if (Number.isFinite(n) && n >= lim.max) {
-        overLimit.push(`แถวที่ ${it.item_no}: ${lim.label} = ${n} ${lim.unit} (เกณฑ์ < ${lim.max})`);
+      const n = window.countValue(it[k]);
+      // อ่านเป็นตัวเลขไม่ออกก็ต้องถาม ไม่ปล่อยผ่านเงียบ ๆ
+      if (Number.isNaN(n) || n >= lim.max) {
+        overLimit.push(`แถวที่ ${it.item_no}: ${lim.label} = ${esc(it[k])} ${lim.unit} (เกณฑ์ &lt; ${lim.max})`);
       }
     });
   });
@@ -557,9 +571,9 @@ async function saveResults() {
   if (overLimit.length) {
     const go = await Swal.fire({
       icon: 'warning',
-      title: 'ค่าเกินเกณฑ์แต่สรุปว่าผ่าน',
+      title: 'ค่าเกินเกณฑ์หรืออ่านไม่ออก แต่สรุปว่าผ่าน',
       html: '<div class="text-left text-sm text-slate-600 leading-relaxed">'
-          + '<div class="mb-2">พบ <b class="text-amber-600">' + overLimit.length + ' รายการ</b> ที่ค่าถึงหรือเกินเกณฑ์มาตรฐาน แต่ช่องสรุปผลเลือกไว้ว่า <b>ผ่าน</b></div>'
+          + '<div class="mb-2">พบ <b class="text-amber-600">' + overLimit.length + ' รายการ</b> ที่ค่าถึงหรือเกินเกณฑ์มาตรฐาน หรืออ่านเป็นตัวเลขไม่ได้ แต่ช่องสรุปผลเลือกไว้ว่า <b>ผ่าน</b></div>'
           + '<div class="text-xs bg-amber-50 border border-amber-200 rounded-lg p-2.5 font-mono">'
           + overLimit.join('<br>') + '</div>'
           + '<div class="mt-2 text-xs text-slate-500">ถ้ายืนยัน ใบรายงานจะพิมพ์ตัวเลขนี้คู่กับผลว่าผ่าน</div></div>',
@@ -620,7 +634,7 @@ async function saveResults() {
         + '<div class="mb-2">บันทึกผลไม่สำเร็จ <b class="text-rose-600">' + failed.length + ' จาก ' + items.length + ' รายการ</b> '
         + 'ใบนี้ยังคงสถานะ <b>รอตรวจ</b> ไว้เหมือนเดิม</div>'
         + '<div class="font-mono text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2 break-all">'
-        + failed.map(f => 'แถวที่ ' + f.item_no + ': ' + f.reason).join('<br>') + '</div></div>',
+        + failed.map(f => 'แถวที่ ' + f.item_no + ': ' + esc(f.reason)).join('<br>') + '</div></div>',
       confirmButtonColor: '#6c5070'
     });
   }
@@ -634,7 +648,7 @@ async function saveResults() {
   // ก่อนรัน migration ฐานข้อมูลไม่รับ 'tested' จึงตกมาที่ 'completed' เองโดยบังเอิญ
   // หลัง migration 'tested' ผ่านได้ ถ้าไม่สลับลำดับข้อมูลจะแตกเป็นสองมาตรฐาน
   for (const status of ['completed', 'tested']) {
-    const { error } = await window.supabaseClient.from('reports').update({
+    const { data: changed, error } = await window.supabaseClient.from('reports').update({
       status,
       overall_result: hasFail ? 'fail' : 'pass',
       reported_date: todayISO(),
@@ -642,10 +656,11 @@ async function saveResults() {
       approver_name: 'ทนพญ.ปราญชลี หรั่งอ่อน',
       remarks: $a('grid-remarks').value.trim() || Admin.active.remarks || null,
       updated_at: new Date().toISOString()
-    }).eq('id', Admin.active.id);
+    }).eq('id', Admin.active.id).select('id');
 
-    if (!error) { ok = true; break; }
-    lastErr = error;
+    if (!error && (changed || []).length) { ok = true; break; }
+    lastErr = error || { message: 'ไม่มีแถวใดถูกแก้ไข (อาจไม่มีสิทธิ์)' };
+    if (!error) break;
     if (!(error.code === '23514' || /check constraint/i.test(error.message || ''))) break;
   }
 
@@ -654,26 +669,14 @@ async function saveResults() {
   }
 
   // 4.3 แจ้งผลกลับเข้ากลุ่ม LINE ด้วย Flex Message
-  const flex = window.LiffFlex.buildResultFlex({
-    submission_no: Admin.active.submission_no,
-    service_code: Admin.active.service_code,
-    service_name: Admin.active.service_name,
-    department: Admin.active.department,
-    reported_date_th: fmtThaiShort(todayISO()),
-    item_count: items.length,
-    has_fail: hasFail,
-    reporter_name: Admin.user.displayName || Admin.user.username,
-    link: location.origin + '/report_view.html?id=' + encodeURIComponent(Admin.active.submission_no)
-  });
-  const notify = await window.LiffFlex.sendToLabGroup(flex,
-    `ผลตรวจ ${Admin.active.submission_no} ${hasFail ? 'พบเชื้อ' : 'ผ่านเกณฑ์'}`, 'result');
+  const notify = await window.LiffFlex.sendToLabGroup('result', Admin.active.id);
 
   await Swal.fire({
     icon: 'success', title: 'ออกผลเรียบร้อย',
     html: `<div class="text-sm text-slate-600">
              <div class="font-mono font-bold text-[#6c5070]">${esc(Admin.active.submission_no)}</div>
-             <div class="mt-2 text-xs ${notify.mocked ? 'text-amber-600' : 'text-emerald-600'}">
-               ${notify.mocked ? '⚠️ ยังไม่ได้ส่งแจ้งเตือนจริง (ดู JSON ใน console)' : '✅ แจ้งผลเข้ากลุ่ม LINE แล้ว'}</div>
+             <div class="mt-2 text-xs ${notify.ok ? 'text-emerald-600' : 'text-amber-600'}">
+               ${notify.ok ? '✅ แจ้งห้องแล็บแล้ว' : '⚠️ บันทึกแล้ว แต่ส่งแจ้งเตือนไม่สำเร็จ'}</div>
            </div>`,
     timer: 2200, showConfirmButton: false
   });

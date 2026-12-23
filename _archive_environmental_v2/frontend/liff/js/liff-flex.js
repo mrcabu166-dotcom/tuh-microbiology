@@ -167,67 +167,26 @@ const LiffFlex = {
     });
   },
 
-  /** แปลง Flex เป็นข้อความล้วน เผื่อ proxy รุ่นเก่าที่รับเฉพาะ text */
-  flexToPlainText(bubble, altText) {
-    const lines = [altText, ''];
-    const walk = (node) => {
-      if (!node) return;
-      if (Array.isArray(node)) return node.forEach(walk);
-      if (node.type === 'text' && node.text) lines.push(node.text);
-      if (node.contents) walk(node.contents);
-      ['header', 'body', 'footer'].forEach(k => node[k] && walk(node[k]));
-    };
-    walk(bubble);
-    return lines.join('\n').slice(0, 4900);
-  },
-
   /**
-   * ส่ง Flex Message เข้ากลุ่ม LINE ของห้องแล็บ
-   *
-   * ⚠️ ฟังก์ชันนี้ "ไม่ throw" โดยเด็ดขาด — การแจ้งเตือนล้มเหลวต้องไม่ทำให้
-   *    การบันทึกข้อมูลของผู้ใช้ล้มเหลวตามไปด้วย
-   *
-   * @returns {Promise<{ok:boolean, mocked:boolean, channel:string, detail:any}>}
+   * ขอให้เซิร์ฟเวอร์แจ้งเตือนเข้ากลุ่มห้องแล็บ
+   * ส่งแค่ "เหตุการณ์อะไร ของรายการไหน" เซิร์ฟเวอร์อ่านข้อมูลจริงและสร้างข้อความเอง
+   * ไม่ throw โดยเด็ดขาด — แจ้งเตือนล้มเหลวต้องไม่ทำให้การบันทึกของผู้ใช้ล้มเหลวตาม
    */
-  async sendToLabGroup(bubble, altText, event) {
-    const payload = {
-      // ส่งทั้ง flex และ text: proxy รุ่นใหม่จะใช้ flex, รุ่นเก่าจะใช้ text
-      flex: { type: 'flex', altText: altText, contents: bubble },
-      altText: altText,
-      text: this.flexToPlainText(bubble, altText),
-      // ชนิดเหตุการณ์ ให้เซิร์ฟเวอร์ตัดสินว่าจะส่งเข้า LINE ด้วยไหม
-      // ปัจจุบันมีเฉพาะ booking ที่เข้ากลุ่ม LINE ส่วนที่เหลือไป Telegram อย่างเดียว
-      event: event || 'other'
-    };
-
-    const endpoints = (window.LIFF_CONFIG && window.LIFF_CONFIG.notifyEndpoints) || ['/api/notify/broadcast'];
-
-    for (const url of endpoints) {
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(5000)
-        });
-        if (!res.ok) continue;
-        const data = await res.json().catch(() => ({}));
-        console.log('🚀 Flex message dispatched via', url, data);
-        return { ok: data.success !== false, mocked: false, channel: url, detail: data };
-      } catch (err) {
-        // ลอง endpoint ถัดไป
-      }
+  async sendToLabGroup(event, id) {
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      const s = window.supabaseClient ? await window.supabaseClient.auth.getSession() : null;
+      const token = s && s.data && s.data.session && s.data.session.access_token;
+      if (token) headers.Authorization = 'Bearer ' + token;
+      const res = await fetch('/api/notify/broadcast', {
+        method: 'POST', headers, body: JSON.stringify({ event, id }), signal: AbortSignal.timeout(20000)
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok && data.success === true, detail: data };
+    } catch (err) {
+      console.warn('แจ้งเตือนไม่สำเร็จ:', err);
+      return { ok: false, detail: null };
     }
-
-    // ---- MOCK MODE ----------------------------------------------------------
-    // ติดต่อ proxy ไม่ได้: จำลองการส่งเพื่อให้ flow ทำงานต่อได้และตรวจสอบ JSON ได้
-    console.group('%c[MOCK] LINE Flex Message → กลุ่มห้องแล็บ', 'color:#6c5070;font-weight:bold');
-    console.log('altText:', altText);
-    console.log('payload:', JSON.stringify(payload.flex, null, 2));
-    console.info('ยังไม่ได้ส่งจริง — deploy /api/notify/broadcast แล้วจะส่งเข้ากลุ่มอัตโนมัติ');
-    console.groupEnd();
-
-    return { ok: false, mocked: true, channel: 'mock', detail: payload.flex };
   }
 };
 

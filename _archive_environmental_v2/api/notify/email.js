@@ -34,6 +34,7 @@
  * ==============================================================================
  */
 
+const { UUID, getStaff, readRow, publicBaseUrl } = require('../_lib/supabase.js');
 const { cultureFinding, cultureConflict } = require('../../frontend/js/culture-result.js');
 
 const OPEN_STATUSES = ['draft', 'pending', 'waiting_for_testing', 'in_progress', 'received', 'submitted'];
@@ -79,6 +80,10 @@ const itemWard = (it, rep) => it.ward_name || rep.ward_room || rep.department ||
 const esc = (v) => String(v == null ? '' : v)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+/** กลับจาก HTML เป็นข้อความล้วน ไม่งั้นผู้รับเห็น "&lt; 10^2" แทน "< 10^2" */
+const plainText = (h) => h.replace(/<[^>]+>/g, '')
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+
 const dash = (v) => {
   const s = String(v == null ? '' : v).trim();
   return s === '' ? '-' : s;
@@ -116,6 +121,19 @@ function thaiStamp() {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getUTCDate()} ${M[d.getUTCMonth()]} ` +
          `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())} น.`;
+}
+
+/** ชื่อช่องผลของแต่ละบริการ ใช้เมื่อสองช่องได้ผลไม่เหมือนกัน */
+const FIELD_LABELS = { FOD_06: ['E.coli', 'P.aeruginosa'] };
+
+/** ค่าหนึ่งช่องตามที่ลงผลไว้จริง คืน '' เมื่อยังไม่ลง */
+function shownValue(v) {
+  const t = String(v == null ? '' : v).trim();
+  const finding = cultureFinding(t);
+  if (finding === 'blank') return '';
+  if (/^0+$/.test(t)) return 'No growth';
+  if (finding === 'found' && !isNotOrganismName(t)) return 'Growth — ' + t;
+  return t;
 }
 
 /**
@@ -185,19 +203,23 @@ function itemResult(it, rep) {
   // ---------- บริการอื่น: Growth / No growth ----------
   if (!res || res === 'pending') return 'รอตรวจ';
 
-  if (!isFailed(it)) {
-    // ผ่านเกณฑ์แต่มีจำนวนเชื้อ ต้องแสดงจำนวนจริง ไม่ใช่ No growth
-    return cultureFinding(it.bacteria_count) === 'count' ? esc(it.bacteria_count) : 'No growth';
+  const values = [it.bacteria_count, it.fungus_count].map(shownValue);
+  const labels = FIELD_LABELS[code];
+
+  // สองช่องเป็นเชื้อคนละชนิด หรือค่าไม่เท่ากัน ต้องบอกว่าค่าไหนของช่องไหน
+  if (labels || (values[0] && values[1] && values[0] !== values[1])) {
+    const names = labels || ['แบคทีเรีย', 'เชื้อรา'];
+    const parts = values.map((v, i) => (v ? `${names[i]}: ${esc(v)}` : '')).filter(Boolean);
+    if (parts.length) return parts.join(' · ');
   }
 
-  // พบเชื้อ — ต่อชื่อเชื้อที่พบไว้ด้วย ห้ามตัดทิ้ง
-  // bacteria_count มาก่อน เพราะเป็นช่องที่หน้าลงผลแก้และใบรายงานแสดง
-  // microorganism_found เป็นค่าที่นำเข้าไว้เดิม หน้าลงผลไม่ได้อัปเดตตาม
-  const organism = [it.bacteria_count, it.fungus_count, it.microorganism_found]
-    .map(v => String(v == null ? '' : v).trim())
-    .find(v => v && !isNotOrganismName(v));
+  const value = values[0] || values[1];
+  if (!isFailed(it)) return value ? esc(value) : 'No growth';
 
-  return organism ? `Growth — ${esc(organism)}` : 'Growth';
+  // พบเชื้อ — ถ้าช่องผลบอกแค่ว่าพบเชื้อ ให้ต่อชื่อเชื้อที่นำเข้าไว้เดิม ห้ามตัดทิ้ง
+  const known = String(it.microorganism_found == null ? '' : it.microorganism_found).trim();
+  if (cultureFinding(value) === 'count' || value.startsWith('Growth — ')) return esc(value);
+  return known && !isNotOrganismName(known) ? `Growth — ${esc(known)}` : 'Growth';
 }
 
 /**
@@ -352,7 +374,7 @@ function buildText(rep, items, reportUrl) {
       lines.push(`      Bacteria (CFU): ${airCount(it.bacteria_count, hasResult)}` +
                  `  |  Fungus (CFU): ${airCount(it.fungus_count, hasResult)}  |  เกณฑ์: ${std}`);
     } else {
-      lines.push(`      ผล: ${itemResult(it, rep).replace(/<[^>]+>/g, '')}  |  เกณฑ์: ${std}`);
+      lines.push(`      ผล: ${plainText(itemResult(it, rep))}  |  เกณฑ์: ${std}`);
     }
   });
   if (!items.length) lines.push('  (ยังไม่มีรายการผลการตรวจในใบนี้)');
@@ -501,6 +523,7 @@ module.exports = async (req, res) => {
   if (!SB_URL) missing.push('SUPABASE_URL');
   if (!SB_KEY) missing.push('SUPABASE_ANON_KEY');
   if (!FROM) missing.push('MAIL_FROM');
+  if (!publicBaseUrl()) missing.push('PUBLIC_BASE_URL (ต้องขึ้นต้นด้วย https://)');
   if (!process.env.RESEND_API_KEY && !process.env.SENDGRID_API_KEY) {
     missing.push('RESEND_API_KEY หรือ SENDGRID_API_KEY');
   }
@@ -524,21 +547,19 @@ module.exports = async (req, res) => {
   }
 
   try {
+    // ---------- เฉพาะเจ้าหน้าที่ที่ล็อกอิน ----------
+    const staff = await getStaff(req);
+    if (!staff) {
+      return res.status(401).json({ ok: false, error: 'ต้องเข้าสู่ระบบเจ้าหน้าที่ก่อนส่งอีเมล',
+        hint: 'ออกจากระบบแล้วเข้าใหม่ จากนั้นกดส่งอีกครั้ง' });
+    }
+
     // ---------- อ่านใบรายงานจากฐานข้อมูล ----------
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reportId);
+    const isUuid = UUID.test(reportId);
     const col = isUuid ? 'id' : 'submission_no';
     const key = isUuid ? reportId : (submissionNo || reportId);
 
-    const H = { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY };
-    const q = `${SB_URL}/rest/v1/reports?${col}=eq.${encodeURIComponent(key)}` +
-              `&select=*,report_items(*)&limit=1`;
-    const r = await fetch(q, { headers: H });
-    if (!r.ok) {
-      const t = await r.text().catch(() => '');
-      throw new Error('อ่านฐานข้อมูลไม่สำเร็จ ' + r.status + ': ' + t.slice(0, 200));
-    }
-    const rows = await r.json();
-    const rep = Array.isArray(rows) ? rows[0] : null;
+    const rep = await readRow('reports', col, key, '*,report_items(*)', staff.token);
     if (!rep) return res.status(404).json({ ok: false, error: 'ไม่พบใบรายงานนี้' });
 
     // ---------- ผู้รับมาจากใบเท่านั้น ----------
@@ -551,7 +572,7 @@ module.exports = async (req, res) => {
       });
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-      return res.status(422).json({ ok: false, error: 'รูปแบบอีเมลผู้รับไม่ถูกต้อง: ' + to });
+      return res.status(422).json({ ok: false, error: 'รูปแบบอีเมลผู้รับในใบนี้ไม่ถูกต้อง' });
     }
 
     const items = (rep.report_items || []).slice()
@@ -569,9 +590,7 @@ module.exports = async (req, res) => {
       });
     }
 
-    const host = req.headers['x-forwarded-host'] || req.headers.host;
-    const proto = req.headers['x-forwarded-proto'] || 'https';
-    const base = (process.env.PUBLIC_BASE_URL || (host ? `${proto}://${host}` : '')).replace(/\/+$/, '');
+    const base = publicBaseUrl();
     // ปลายทางของปุ่มตามที่ผู้ดูแลระบบกำหนด: หน้าส่งตรวจของบริการนั้น
     //
     // ⚠️ ใช้โดเมนหลัก (tuh-microbiology.vercel.app) ไม่ใช่ URL ของ deployment ใดเฉพาะ
@@ -611,7 +630,8 @@ module.exports = async (req, res) => {
 
     return res.status(200).json({
       ok: true,
-      to,
+      // ไม่คืนอีเมลเต็ม หน้าเว็บรู้อยู่แล้วว่าส่งถึงใคร
+      to: to.replace(/^(.).*(@.*)$/, '$1***$2'),
       submission_no: rep.submission_no,
       items: items.length,
       waiting,

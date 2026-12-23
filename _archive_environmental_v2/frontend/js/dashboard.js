@@ -206,7 +206,7 @@ function updateInsightsBanner(data) {
         <div>
           <h4 class="font-bold text-[#342838] text-xs">ภาระงานตรวจสูงสุด</h4>
           <p class="text-[11px] text-[#78687e] mt-0.5 leading-snug">
-            เดือน <strong>${data.peakMonth || 'ส.ค. 69'}</strong> มีการส่งตรวจมากที่สุด รวม <strong class="text-[#b8860b] font-mono">${data.peakCount || 185} ตัวอย่าง</strong>
+            เดือน <strong>${escapeHtml(data.peakMonth || 'ส.ค. 69')}</strong> มีการส่งตรวจมากที่สุด รวม <strong class="text-[#b8860b] font-mono">${data.peakCount || 185} ตัวอย่าง</strong>
           </p>
         </div>
       </div>
@@ -218,7 +218,7 @@ function updateInsightsBanner(data) {
         <div>
           <h4 class="font-bold text-[#342838] text-xs">สิ่งส่งตรวจหลัก</h4>
           <p class="text-[11px] text-[#78687e] mt-0.5 leading-snug">
-            <strong>${topType.name}</strong> คิดเป็น <strong class="text-[#6c5070] font-mono">${topType.percentage}%</strong> ของตัวอย่างทั้งหมด
+            <strong>${escapeHtml(topType.name)}</strong> คิดเป็น <strong class="text-[#6c5070] font-mono">${topType.percentage}%</strong> ของตัวอย่างทั้งหมด
           </p>
         </div>
       </div>
@@ -411,7 +411,7 @@ function renderDepartmentTable(rankings) {
       <tr class="hover:bg-[#f7f2f8]/40 transition border-b border-[#6c5070]/10 last:border-0">
         <td class="p-3.5 text-center">${rankBadge}</td>
         <td class="p-3.5">
-          <div class="font-bold text-[#342838] text-xs">${item.name}</div>
+          <div class="font-bold text-[#342838] text-xs">${escapeHtml(item.name)}</div>
         </td>
         <td class="p-3.5 text-center font-mono font-bold text-[#6c5070] text-xs">
           ${Number(item.count).toLocaleString()}
@@ -451,7 +451,7 @@ function renderSpecimenTypeTable(rankings) {
       <tr class="hover:bg-slate-50 transition-colors border-b border-slate-100 last:border-0">
         <td class="py-3 px-3 w-14 text-center">${rankBadge}</td>
         <td class="py-3 px-3">
-          <div class="font-semibold text-slate-800 text-xs">${item.name}</div>
+          <div class="font-semibold text-slate-800 text-xs">${escapeHtml(item.name)}</div>
           <div class="w-full bg-slate-100 h-1.5 rounded-full mt-1.5 overflow-hidden">
             <div class="bg-teal-600 h-full rounded-full" style="width: ${item.percentage}%"></div>
           </div>

@@ -11,7 +11,7 @@
  */
 
 // โหลดเมื่อถูกเรียก ไม่ใช่ตอนเริ่ม เพราะ api/line/services.js อ่าน PUBLIC_BASE_URL
-// ตอนถูกโหลด ซึ่งต้องเกิดหลังจาก fetch() ด้านล่างตั้งค่านั้นแล้ว
+// ตอนถูกโหลด และจะโหลดได้ต่อเมื่อ fetch() ด้านล่างตรวจค่านั้นผ่านแล้ว
 const ROUTES = {
   '/api/line/webhook': () => import('../api/line/webhook.js'),
   '/api/notify/broadcast': () => import('../api/notify/broadcast.js'),
@@ -48,8 +48,12 @@ export default {
         : new Response('Not Found', { status: 404 });
     }
 
-    // ไม่ได้ตั้งโดเมนหลักไว้ -> ใช้โดเมนที่ถูกเรียกเข้ามา
-    if (!process.env.PUBLIC_BASE_URL) process.env.PUBLIC_BASE_URL = url.origin;
+    // ลิงก์ในอีเมลและแชทใช้โดเมนนี้ ห้ามเดาจากคำขอ เพราะค่าที่เดาจะค้างใน instance
+    // แล้วติดไปกับข้อความของคนอื่น จึงไม่ทำงานจนกว่าจะตั้งค่าให้ถูก (GET ใช้ตรวจสถานะได้ปกติ)
+    if (request.method === 'POST' && !/^https:\/\/[^/\s]+\/?$/.test(process.env.PUBLIC_BASE_URL || '')) {
+      console.error('[worker] ต้องตั้ง PUBLIC_BASE_URL เป็น https://โดเมน (ไม่มี path)');
+      return json(503, { ok: false, error: 'ยังไม่ได้ตั้งค่า PUBLIC_BASE_URL', missing: ['PUBLIC_BASE_URL'] });
+    }
 
     try {
       const mod = await load();
