@@ -45,7 +45,7 @@ const LINE_EVENTS = ['booking'];
 
 const { UUID, getStaff, readRow, publicBaseUrl } = require('../_lib/supabase.js');
 const { SERVICES } = require('../line/services.js');
-const { reportVerdict } = require('../../frontend/js/culture-result.js');
+const { reportVerdict, openRows } = require('../../frontend/js/culture-result.js');
 
 /** แจ้งได้เฉพาะรายการที่เพิ่งบันทึก กันการยิงซ้ำด้วยเลขรายการเก่า */
 const FRESH_MS = 15 * 60 * 1000;
@@ -202,7 +202,7 @@ module.exports = async function handler(req, res) {
   if (!allowed) return res.status(409).json({ success: false, error: 'รายการนี้ไม่อยู่ในสถานะที่ต้องแจ้งเตือน' });
 
   // ผลไม่ครบต้องไม่แจ้งออกไป ไม่ว่าจะเป็นผ่านหรือไม่ผ่าน
-  if (event === 'result' && !['pass', 'fail'].includes(reportVerdict(row))) {
+  if (event === 'result' && (!['pass', 'fail'].includes(reportVerdict(row)) || openRows(row).length)) {
     return res.status(409).json({ success: false, error: 'ผลในใบนี้ยังไม่ครบ จึงยังไม่แจ้งผล' });
   }
 

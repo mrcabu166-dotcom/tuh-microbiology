@@ -13,8 +13,9 @@
   const DURATION = '(\\s*\\(?\\s*(after|at|in|within|for)?\\s*\\d+\\s*(days?|d|hrs?|hours?|h|วัน|ชม\\.?|ชั่วโมง)\\s*\\)?)?';
   const NONE = new RegExp('^(no[\\s_-]*growth|not detected|negative|sterile|' +
     'ไม่พบ(เชื้อ)?(จุลชีพ|จุลินทรีย์|แบคทีเรีย)?(ก่อโรค)?|ปลอดเชื้อ)' + DURATION + '\\s*\\.?$', 'i');
+  // ต้องเป็นตัวเลขที่ถูกรูปแบบ "1..2" หรือ "12,00" ถือว่าอ่านไม่ออก
   // ตัวเลขล้วนหรือมีหน่วย เช่น 0 · 25 CFU/mL · < 10^2 CFU/g
-  const COUNT = /^([<>≤≥]?)\s*(\d[\d.,]*)(\s*[x×]\s*10)?(\s*\^\s*\d+)?\s*(cfu\b.*)?$/i;
+  const COUNT = /^([<>≤≥]?)\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(\s*[x×]\s*10)?(\s*\^\s*\d+)?\s*(cfu\b.*)?$/i;
 
   /**
    * 'blank' ยังไม่ลงผล · 'none' ไม่พบเชื้อ · 'count' เป็นจำนวน · 'found' พบเชื้อ
@@ -135,7 +136,30 @@
     return 'pending';
   }
 
-  const OPEN = ['draft', 'pending', 'waiting_for_testing', 'in_progress', 'received', 'submitted'];
+  // เฉพาะสถานะเหล่านี้คือใบที่ออกผลแล้ว สถานะอื่นห้ามสรุปว่าผ่านหรือไม่ผ่าน
+  const RELEASED = ['completed', 'tested', 'approved', 'reported', 'ตรวจแล้ว'];
+  const VOID = ['cancelled', 'rejected'];
+
+  const KNOWN = ['AIR_01', 'STR_02', 'WTS_03', 'WTO_04', 'WTM_05', 'FOD_06', 'DRG_07', 'DRG_08'];
+
+  /**
+   * รหัสบริการที่ใช้ทั้งเลือกแบบฟอร์มและตรวจผล ห้ามให้สองอย่างนี้ใช้คนละตัว
+   * มีรหัสให้เชื่อรหัสเสมอ หน่วยงานไหนก็ส่งตรวจบริการไหนก็ได้ จึงใช้ชื่อหน่วยงานตัดสินไม่ได้
+   * เดาจากชื่อเฉพาะใบเก่าที่ไม่มีรหัส · เดาไม่ได้คืน ''
+   */
+  function serviceKind(rep) {
+    const code = String(rep.service_code || '').toUpperCase();
+    if (KNOWN.includes(code)) return code;
+    const n = String(rep.service_name || ''), d = String(rep.department || '');
+    const has = (names, depts) => names.some(w => n.includes(w)) || depts.some(w => d.includes(w));
+    if (has(['ปนเปื้อน'], [])) return 'DRG_07';
+    if (has(['Drug', 'ยา', 'Compounding'], ['ผลิตยา', 'เภสัช'])) return 'DRG_08';
+    if (has(['Food', 'อาหาร', 'โภชนาการ'], ['โภชนาการ'])) return 'FOD_06';
+    if (has(['Water', 'Surface', 'น้ำ', 'พื้นผิว'], ['ควบคุมโรคติดเชื้อ', 'IC'])) return 'WTS_03';
+    if (has(['Air Sampling', 'อากาศ'], ['อาชีวอนามัย'])) return 'AIR_01';
+    if (has(['Sterility'], ['ธนาคารเลือด'])) return 'STR_02';
+    return '';
+  }
   // บริการที่ต้องมีผลครบทั้งสองช่องจึงจะสรุปได้
   const TWO_FIELDS = ['AIR_01', 'FOD_06'];
 
@@ -152,15 +176,39 @@
   }
 
   /**
-   * ผลสรุปของทั้งใบ: 'waiting' ยังไม่ออกผล · 'fail' · 'incomplete' ออกผลแล้วแต่ข้อมูลไม่ครบ · 'pass'
+   * ผลสรุปของทั้งใบ: 'cancelled' ยกเลิกหรือไม่รับตรวจ · 'waiting' ยังไม่ออกผล · 'fail' · 'incomplete' ออกผลแล้วแต่ข้อมูลไม่ครบ · 'pass'
    * สถานะ completed แปลว่า "ตรวจเสร็จ" ไม่ได้แปลว่า "ผ่าน" จึงต้องดูผลรายตัวอย่างด้วยเสมอ
    */
   function reportVerdict(rep) {
     const overall = String(rep.overall_result || '').trim().toLowerCase();
-    if (OPEN.includes(String(rep.status || '').toLowerCase()) || overall === 'pending') return 'waiting';
+    const status = String(rep.status || '').trim().toLowerCase();
+    if (VOID.includes(status)) return 'cancelled';
+    if (!RELEASED.includes(status) || overall === 'pending') return 'waiting';
     const items = Array.isArray(rep.report_items) ? rep.report_items : (rep.items || []);
     if (itemVerdict({ item_result: overall }) === 'fail' || items.some(i => itemVerdict(i) === 'fail')) return 'fail';
-    return items.length > 0 && items.every(i => rowVerdict(i, rep.service_code) === 'pass') ? 'pass' : 'incomplete';
+    return items.length > 0 && !openRows(rep).length ? 'pass' : 'incomplete';
+  }
+
+  /** ลำดับแถวที่ยังสรุปผลไม่ได้ ใบที่มีแถวแบบนี้ห้ามแจ้งผลออกไป แม้มีแถวอื่นไม่ผ่านแล้ว */
+  function openRows(rep) {
+    const items = Array.isArray(rep.report_items) ? rep.report_items : (rep.items || []);
+    const kind = serviceKind(rep);
+    return items.map((it, i) => [it.item_no || i + 1, rowVerdict(it, kind)])
+      .filter(([, v]) => v === 'pending' || v === 'check').map(([no]) => no);
+  }
+
+  /**
+   * แถวที่คนอื่นแก้ผลไปแล้วหลังจากเปิดใบ คืนเลขแถว
+   * ค่าในฐานข้อมูลที่ตรงกับค่าที่กำลังจะบันทึกไม่นับ เพื่อให้กดบันทึกซ้ำหลังเน็ตหลุดกลางทางได้
+   */
+  function changedRows(dbRows, opened, saving) {
+    const norm = (v) => { const t = String(v == null ? '' : v).trim(); return t === '-' || t === 'pending' ? '' : t; };
+    const byId = (list, id) => (list || []).find(x => String(x.id) === String(id));
+    return dbRows.filter(row => {
+      const was = byId(opened, row.id), next = byId(saving, row.id);
+      return was && next && ['bacteria_count', 'fungus_count', 'item_result']
+        .some(k => norm(row[k]) !== norm(was[k]) && norm(row[k]) !== norm(next[k]));
+    }).map(row => row.item_no);
   }
 
   /** ข้อความผลเพาะเชื้อตามที่ลงไว้จริง ช่องว่างคือ '-' ห้ามเติมว่าไม่พบเชื้อแทน */
@@ -170,7 +218,7 @@
   }
 
   const api = { cultureFinding, cultureConflict, countValue, cultureOptions, missingResult,
-    reachesLimit, overLimit, itemVerdict, rowVerdict, reportVerdict, cultureText };
+    reachesLimit, overLimit, itemVerdict, rowVerdict, reportVerdict, serviceKind, openRows, changedRows, cultureText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);

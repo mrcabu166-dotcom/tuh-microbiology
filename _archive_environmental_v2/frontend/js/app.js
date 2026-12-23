@@ -301,7 +301,9 @@ function renderSearchResults(results, term) {
   resultsContainer.innerHTML = `
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       ${results.map(rep => {
-        const isPass = window.reportVerdict(rep) === 'pass';
+        const verdict = window.reportVerdict(rep);
+        const isPass = verdict === 'pass';
+        const label = { pass: 'ผ่านเกณฑ์มาตรฐาน', fail: 'ไม่ผ่านเกณฑ์ / พบเชื้อ', waiting: 'รอตรวจ', incomplete: 'ผลยังไม่ครบ', cancelled: 'ยกเลิกแล้ว' }[verdict];
         return `
           <div class="k-card p-5 rounded-3xl flex flex-col justify-between hover:border-[#6c5070]/30 transition">
             <div>
@@ -311,7 +313,7 @@ function renderSearchResults(results, term) {
                 </span>
                 <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full ${isPass ? 'bg-[#f2f8f2] text-[#3d5e3c] border border-[#dbe9da]' : 'bg-[#fdf0f0] text-[#df6a6a] border border-[#f9d2d2]'}">
                   <i class="fas ${isPass ? 'fa-check-circle' : 'fa-circle-exclamation'}"></i>
-                  ${isPass ? 'ผ่านเกณฑ์มาตรฐาน' : 'ไม่ผ่านเกณฑ์ / พบเชื้อ'}
+                  ${label}
                 </span>
               </div>
 
@@ -368,24 +370,23 @@ async function previewReportModal(reportId) {
     return;
   }
 
-  const srvCode = rep.service_code || '';
+  const srvCode = window.serviceKind(rep);
   const verdict = window.reportVerdict(rep);
-  const isPending = verdict === 'waiting' || verdict === 'incomplete';
+  const isPending = !['pass', 'fail'].includes(verdict);
+  const WAIT = verdict === 'cancelled' ? 'ยกเลิกแล้ว' : 'รอตรวจ';
   const isPass = verdict === 'pass';
-  const rowText = (it, v, none) => (isPending || window.rowVerdict(it, srvCode) === 'pending') ? 'รอตรวจ'
+  const rowText = (it, v, none) => (isPending || window.rowVerdict(it, srvCode) === 'pending') ? WAIT
     : (window.cultureFinding(v) === 'none' ? none : window.cultureText(v));
   // แถวที่ยังสรุปไม่ได้ในใบที่ออกผลแล้ว ต้องไม่ขึ้นว่าผ่านหรือไม่ผ่าน
   const rowOpen = (it) => isPending || !['pass', 'fail'].includes(window.rowVerdict(it, srvCode));
-  const openText = (it) => (verdict !== 'waiting' && window.rowVerdict(it, srvCode) === 'check') ? 'ต้องตรวจสอบ' : 'รอตรวจ';
+  const openText = (it) => (!['waiting', 'cancelled'].includes(verdict) && window.rowVerdict(it, srvCode) === 'check') ? 'ต้องตรวจสอบ' : WAIT;
 
-  // DRG-07 = การปนเปื้อน · DRG-08 = ยาปลอดเชื้อ (ตรงกับ report_view.html)
-  // มีรหัสให้เชื่อรหัส เดาจากชื่อเฉพาะใบเก่าที่ไม่มีรหัส เพราะชื่อบริการทั้งสองคล้ายกัน
-  const name = srvCode ? '' : String(rep.service_name || '');
-  const isDrugBioburden = srvCode === 'DRG_07' || name.includes('ปนเปื้อน');
-  const isDrugSterility = !isDrugBioburden && (srvCode === 'DRG_08' || ['Drug', 'ยา', 'ปลอดเชื้อ'].some(w => name.includes(w)));
-  const isFood = !isDrugBioburden && !isDrugSterility && ((srvCode === 'FOD_06') || (rep.service_name && rep.service_name.includes('Food')) || (rep.department && rep.department.includes('โภชนาการ')));
-  const isWaterSurface = !isDrugBioburden && !isDrugSterility && !isFood && ((srvCode === 'WTS_03' || srvCode === 'WTO_04' || srvCode === 'WTM_05') || (rep.service_name && (rep.service_name.includes('Water') || rep.service_name.includes('Surface'))));
-  const isSterility = !isDrugBioburden && !isDrugSterility && !isFood && !isWaterSurface && ((srvCode === 'STR_02') || (rep.service_name && rep.service_name.includes('Sterility')));
+  // DRG-07 = การปนเปื้อน · DRG-08 = ยาปลอดเชื้อ (ใช้ตัวเลือกแบบฟอร์มเดียวกับ report_view.html)
+  const isDrugBioburden = srvCode === 'DRG_07';
+  const isDrugSterility = srvCode === 'DRG_08';
+  const isFood = srvCode === 'FOD_06';
+  const isWaterSurface = ['WTS_03', 'WTO_04', 'WTM_05'].includes(srvCode);
+  const isSterility = srvCode === 'STR_02';
 
   const items = rep.report_items || rep.items || [];
   let tableHeaderHtml = '';
@@ -485,7 +486,7 @@ async function previewReportModal(reportId) {
       const loc = it.location_name || it.sample_description || it.ward_name || `จุดตรวจที่ ${idx + 1}`;
       // อ่านจาก bacteria_count ซึ่งเป็นที่เก็บจริง (ดูคำอธิบายใน report_view.html)
       const cultureRaw = String(it.culture_result || it.bacteria_count || '').trim();
-      const culture = isPending ? 'รอตรวจ' : window.cultureText(cultureRaw);
+      const culture = isPending ? WAIT : window.cultureText(cultureRaw);
       return `
         <tr class="border-b border-slate-100 text-xs">
           <td class="p-2 text-center text-slate-500 font-bold">${idx + 1}</td>
@@ -541,7 +542,7 @@ async function previewReportModal(reportId) {
           <div><span class="text-slate-500 block text-[11px]">วันที่ส่งตรวจ:</span> <strong class="text-slate-800 font-mono">${escapeHtml(rep.sampling_date || '-')}</strong></div>
           <div><span class="text-slate-500 block text-[11px]">สถานะภาพรวม:</span> 
             <strong class="${isPending ? 'text-amber-700' : (isPass ? 'text-emerald-700' : 'text-rose-700')}">
-              ${verdict === 'incomplete' ? '⚠️ ผลยังไม่ครบ — รอห้องปฏิบัติการตรวจสอบ' : isPending ? '⏳ รอผลการตรวจวิเคราะห์' : (isPass ? '✅ ผ่านเกณฑ์มาตรฐาน' : '⚠️ ไม่ผ่านเกณฑ์')}
+              ${verdict === 'cancelled' ? '⛔ ใบนี้ถูกยกเลิกหรือไม่รับตรวจ' : verdict === 'incomplete' ? '⚠️ ผลยังไม่ครบ — รอห้องปฏิบัติการตรวจสอบ' : isPending ? '⏳ รอผลการตรวจวิเคราะห์' : (isPass ? '✅ ผ่านเกณฑ์มาตรฐาน' : '⚠️ ไม่ผ่านเกณฑ์')}
             </strong>
           </div>
         </div>

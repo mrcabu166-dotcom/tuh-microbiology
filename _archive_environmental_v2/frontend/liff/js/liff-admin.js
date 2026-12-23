@@ -607,7 +607,7 @@ async function saveResults() {
   //
   // ก่อนเขียน ต้องแน่ใจว่าตัวอย่างในฐานข้อมูลยังตรงกับบนจอ
   // ถ้ามีคนเพิ่มหรือลบตัวอย่างหลังเปิดใบ ใบจะถูกปิดทั้งที่มีตัวอย่างไม่มีผล
-  const now = await window.supabaseClient.from('report_items').select('id').eq('report_id', rep.id);
+  const now = await window.supabaseClient.from('report_items').select('id, item_no, bacteria_count, fungus_count, item_result').eq('report_id', rep.id);
   const ids = (list) => list.map(r => String(r.id)).sort().join();
   if (now.error || ids(now.data || []) !== ids(items)) {
     return Swal.fire({
@@ -615,6 +615,21 @@ async function saveResults() {
       title: 'ยังไม่ได้บันทึกผล',
       text: now.error ? 'อ่านรายการตัวอย่างไม่สำเร็จ: ' + now.error.message
         : 'รายการตัวอย่างในฐานข้อมูลเปลี่ยนไปจากที่เปิดไว้ กรุณาจดค่าที่คีย์ แล้วเปิดใบนี้ใหม่',
+      confirmButtonColor: '#6c5070'
+    });
+  }
+
+  // มีคนออกผล ยกเลิก หรือแก้ผลใบนี้ไปแล้วหลังจากเปิด ต้องไม่เขียนทับโดยไม่บอก
+  const head = await window.supabaseClient.from('reports').select('status').eq('id', rep.id);
+  const status = (head.data || [])[0] && head.data[0].status;
+  const changed = window.changedRows(now.data, rep.report_items, items);
+  if (head.error || !status || status !== rep.status || changed.length) {
+    return Swal.fire({
+      icon: 'error',
+      title: 'ยังไม่ได้บันทึกผล',
+      text: head.error || !status ? 'อ่านสถานะใบส่งตรวจไม่สำเร็จ กรุณาลองอีกครั้ง'
+        : 'มีผู้แก้ไขใบนี้หลังจากที่เปิดไว้' + (changed.length ? ' (แถวที่ ' + changed.join(', ') + ')' : ' (สถานะใบเปลี่ยนไป)')
+          + ' กรุณาจดค่าที่คีย์ แล้วเปิดใบนี้ใหม่',
       confirmButtonColor: '#6c5070'
     });
   }

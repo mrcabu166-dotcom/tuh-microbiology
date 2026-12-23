@@ -35,7 +35,7 @@
  */
 
 const { UUID, getStaff, readRow, publicBaseUrl } = require('../_lib/supabase.js');
-const { cultureFinding, cultureConflict, itemVerdict, rowVerdict, reportVerdict } = require('../../frontend/js/culture-result.js');
+const { cultureFinding, cultureConflict, itemVerdict, rowVerdict, reportVerdict, openRows } = require('../../frontend/js/culture-result.js');
 
 
 /**
@@ -232,7 +232,7 @@ function airCount(v, hasResult) {
 
 /** ป้ายสถานะผ่าน/ไม่ผ่านของแต่ละแถว */
 /** ผลสรุปของทั้งใบ ใช้ทั้งแถบบนสุดและฉบับข้อความล้วน */
-const VERDICT_TEXT = { pass: 'ผ่านเกณฑ์', fail: 'ไม่ผ่านเกณฑ์', waiting: 'อยู่ระหว่างรอผล', incomplete: 'ผลยังไม่ครบ' };
+const VERDICT_TEXT = { pass: 'ผ่านเกณฑ์', fail: 'ไม่ผ่านเกณฑ์', waiting: 'อยู่ระหว่างรอผล', incomplete: 'ผลยังไม่ครบ', cancelled: 'ยกเลิก' };
 
 function itemBadge(it, rep) {
   const r = rowVerdict(it, rep.service_code);
@@ -581,9 +581,15 @@ module.exports = async (req, res) => {
     const items = (rep.report_items || []).slice()
       .sort((a, b) => (a.item_no || 0) - (b.item_no || 0));
 
+    const verdict = reportVerdict(rep);
+    if (verdict === 'cancelled') {
+      return res.status(422).json({ ok: false, error: 'ส่งอีเมลไม่ได้ — ใบนี้ถูกยกเลิกหรือไม่รับตรวจ' });
+    }
+    const waiting = verdict === 'waiting';
+
     // ---------- ผลขัดกัน = ไม่ส่ง ----------
     // เมลเป็นเอกสารที่เรียกคืนไม่ได้ ให้คนแก้ใบก่อน ดีกว่าเดาว่าช่องไหนถูก
-    const conflicts = findConflicts(items, rep);
+    const conflicts = waiting ? [] : findConflicts(items, rep);
     if (conflicts.length) {
       return res.status(422).json({
         ok: false,
@@ -594,8 +600,7 @@ module.exports = async (req, res) => {
     }
 
     // ---------- ผลไม่ครบ = ไม่ส่งเป็นใบออกผล ----------
-    const incomplete = items.filter(it => ['pending', 'check'].includes(rowVerdict(it, rep.service_code))).map((it, i) => it.item_no || i + 1);
-    const verdict = reportVerdict({ ...rep, report_items: items });
+    const incomplete = openRows({ ...rep, report_items: items });
     if (verdict === 'incomplete' || (verdict === 'fail' && incomplete.length)) {
       return res.status(422).json({
         ok: false,
@@ -624,8 +629,6 @@ module.exports = async (req, res) => {
     const svc = encodeURIComponent(String(rep.service_code || '').toUpperCase());
     const reportUrl = base ? `${base}/workflow?tab=submission&service=${svc}` : '';
 
-    const waiting = verdict === 'waiting';
-
     // หัวเรื่องใช้ "หน่วยงานที่เข้าไปเก็บสิ่งส่งตรวจ" ไม่ใช่หน่วยงานผู้ส่งตรวจ
     // AIR-01 และ WTS-03 งานอาชีวอนามัย/IC เป็นผู้ส่งทุกใบ ถ้าใช้ department
     // หัวเรื่องของทุกใบจะเหมือนกันหมด แยกไม่ออกว่าเป็นผลของหอผู้ป่วยไหน
@@ -642,12 +645,16 @@ module.exports = async (req, res) => {
     // ค่าไม่ซ้ำต่อการส่งหนึ่งครั้ง ใช้กับ X-Entity-Ref-ID
     const refId = `${rep.submission_no || rep.id}-${Date.now().toString(36)}`;
 
+    // ใบที่ยังไม่ออกผล ห้ามแสดงค่าหรือป้ายที่คีย์ค้างไว้
+    const shown = waiting
+      ? items.map(it => ({ ...it, bacteria_count: null, fungus_count: null, item_result: '' })) : items;
+
     const sent = await sendMail({
       to,
       refId,
       subject,
-      html: buildHtml(rep, items, reportUrl),
-      text: buildText(rep, items, reportUrl),
+      html: buildHtml(rep, shown, reportUrl),
+      text: buildText(rep, shown, reportUrl),
       from: FROM,
       replyTo: process.env.MAIL_REPLY_TO || null
     });

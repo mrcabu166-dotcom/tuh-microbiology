@@ -1107,28 +1107,36 @@ const ReportDB = {
     const normalizeSpecimenType = (srvCode, descStr) => {
       const s = (srvCode || '').toUpperCase();
       const desc = (descStr || '').trim();
-      if (s === 'AIR_01' || desc.includes('อากาศ') || desc.includes('Air')) {
+      // มีรหัสให้เชื่อรหัส ข้อความจุดตรวจอาจมีคำของบริการอื่นปนอยู่ จึงใช้เดาเฉพาะใบที่ไม่มีรหัส
+      const byCode = {
+        AIR_01: 'อากาศ (Air Sampling)', STR_02: 'ผลิตภัณฑ์เลือดและตัวบ่งชี้ชีวภาพ (Sterility)',
+        WTS_03: 'พื้นผิวสิ่งแวดล้อมและ Swab (Surfaces)', WTO_04: 'น้ำห้องผ่าตัด (Water for Surgery OR)',
+        WTM_05: 'น้ำศูนย์การแพทย์ (Medical Water THAMC)', FOD_06: 'อาหารและสุขาภิบาล (Food & Nutrition)',
+        DRG_07: 'การปนเปื้อนเชื้อในยา (Drug Bioburden)', DRG_08: 'ยาเตรียมปราศจากเชื้อ (Drug Compounding)'
+      };
+      if (byCode[s]) return byCode[s];
+      if (desc.includes('อากาศ') || desc.includes('Air')) {
         return 'อากาศ (Air Sampling)';
       }
-      if (s === 'DRG_08' || desc.includes('ปนเปื้อน')) {
+      if (desc.includes('ปนเปื้อน')) {
         return 'การปนเปื้อนเชื้อในยา (Drug Bioburden)';
       }
-      if (s === 'DRG_07' || desc.includes('ยา') || desc.includes('Drug')) {
+      if (desc.includes('ยา') || desc.includes('Drug')) {
         return 'ยาเตรียมปราศจากเชื้อ (Drug Compounding)';
       }
-      if (s === 'WTO_04' || desc.includes('ห้องผ่าตัด')) {
+      if (desc.includes('ห้องผ่าตัด')) {
         return 'น้ำห้องผ่าตัด (Water for Surgery OR)';
       }
-      if (s === 'WTM_05' || desc.includes('ศูนย์การแพทย์')) {
+      if (desc.includes('ศูนย์การแพทย์')) {
         return 'น้ำศูนย์การแพทย์ (Medical Water THAMC)';
       }
-      if (s === 'WTS_03' || desc.includes('พื้นผิว') || desc.includes('Surface') || desc.includes('Swab')) {
+      if (desc.includes('พื้นผิว') || desc.includes('Surface') || desc.includes('Swab')) {
         return 'พื้นผิวสิ่งแวดล้อมและ Swab (Surfaces)';
       }
-      if (s === 'STR_02' || desc.includes('เลือด') || desc.includes('PRC') || desc.includes('Autoclave')) {
+      if (desc.includes('เลือด') || desc.includes('PRC') || desc.includes('Autoclave')) {
         return 'ผลิตภัณฑ์เลือดและตัวบ่งชี้ชีวภาพ (Sterility)';
       }
-      if (s === 'FOD_06' || desc.includes('อาหาร') || desc.includes('Food')) {
+      if (desc.includes('อาหาร') || desc.includes('Food')) {
         return 'อาหารและสุขาภิบาล (Food & Nutrition)';
       }
       return 'สิ่งส่งตรวจสิ่งแวดล้อมทั่วไป';

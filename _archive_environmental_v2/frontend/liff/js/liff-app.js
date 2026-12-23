@@ -835,7 +835,9 @@ function card(r, waiting) {
   const svc = window.LIFF_SERVICES[r.service_code] || {};
   const items = r.report_items || [];
   const verdict = window.reportVerdict(r);
-  const badge = waiting
+  const badge = verdict === 'cancelled'
+    ? '<span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">⛔ ยกเลิกแล้ว</span>'
+    : waiting
     ? '<span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-700">⏳ รอตรวจ</span>'
     : verdict === 'incomplete'
     ? '<span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-700">⚠️ ผลยังไม่ครบ</span>'

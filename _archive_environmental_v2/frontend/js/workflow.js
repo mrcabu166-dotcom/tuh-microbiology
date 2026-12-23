@@ -3234,12 +3234,12 @@ window.fastPassAllGridRows = fastPassAllGridRows;
  * RLS ที่ปฏิเสธ UPDATE ไม่คืน error แต่แก้ 0 แถว จึงต้องต่อ .select() แล้วนับแถวเสมอ
  * ห้ามลบรายการที่ไม่อยู่ในตาราง: เดิมลบทิ้งแม้บันทึกค้างกลางคัน ผลที่เหลือหายถาวร
  */
-async function saveGridResults(reportId, items, header) {
+async function saveGridResults(reportId, items, header, opened) {
   if (!window.supabaseClient) return 'เชื่อมต่อฐานข้อมูลไม่ได้';
   if (!reportId || String(reportId).startsWith('REP-')) return 'ใบนี้อยู่เฉพาะในเครื่องนี้ ยังไม่ขึ้นระบบกลาง จึงออกผลไม่ได้';
   const db = window.supabaseClient;
 
-  const { data: existing, error: readErr } = await db.from('report_items').select('id, item_no').eq('report_id', reportId);
+  const { data: existing, error: readErr } = await db.from('report_items').select('id, item_no, bacteria_count, fungus_count, item_result').eq('report_id', reportId);
   if (readErr) return 'อ่านรายการตัวอย่างไม่สำเร็จ: ' + readErr.message;
 
   const rows = existing || [];
@@ -3249,6 +3249,15 @@ async function saveGridResults(reportId, items, header) {
   // ใบที่ไม่มีรายการในฐานข้อมูลเลย = ตอนส่งตรวจรายการย่อยบันทึกไม่สำเร็จ ให้เพิ่มจากตารางได้
   if (rows.length && (matched.size !== rows.length || matched.size !== items.length)) {
     return 'รายการตัวอย่างในฐานข้อมูลเปลี่ยนไปจากที่เปิดไว้ กรุณาเปิดใบนี้ใหม่แล้วตรวจอีกครั้ง';
+  }
+
+  // มีคนออกผล ยกเลิก หรือแก้ผลใบนี้ไปแล้วหลังจากเปิด ต้องไม่เขียนทับโดยไม่บอก
+  const { data: head, error: headErr } = await db.from('reports').select('status').eq('id', reportId);
+  if (headErr || !(head || []).length) return 'อ่านสถานะใบส่งตรวจไม่สำเร็จ กรุณาลองอีกครั้ง';
+  const changed = window.changedRows(rows, opened.report_items || opened.items, items);
+  if (head[0].status !== opened.status || changed.length) {
+    return 'มีผู้แก้ไขใบนี้หลังจากที่เปิดไว้' + (changed.length ? ` (แถวที่ ${changed.join(', ')})` : ' (สถานะใบเปลี่ยนไป)')
+      + ' กรุณาจดค่าที่คีย์ แล้วเปิดใบนี้ใหม่';
   }
 
   for (const it of items) {
@@ -3403,7 +3412,7 @@ async function handleAdminSaveResults() {
     // บันทึกลงฐานข้อมูลกลาง: ผลรายตัวอย่างก่อน แล้วค่อยปิดใบ
     // ถ้าผลบันทึกไม่ครบ ใบต้องไม่เปลี่ยนสถานะ ไม่แจ้งเตือน และหน้าจอต้องไม่บอกว่าสำเร็จ
     // ==========================================================================
-    const saveError = await saveGridResults(activeSubmissionData.id, updatedItems, updatePayload);
+    const saveError = await saveGridResults(activeSubmissionData.id, updatedItems, updatePayload, activeSubmissionData);
     if (saveError) {
       Swal.fire({
         icon: 'error',
