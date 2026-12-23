@@ -35,9 +35,8 @@
  */
 
 const { UUID, getStaff, readRow, publicBaseUrl } = require('../_lib/supabase.js');
-const { cultureFinding, cultureConflict, itemVerdict, reportVerdict } = require('../../frontend/js/culture-result.js');
+const { cultureFinding, cultureConflict, itemVerdict, rowVerdict, reportVerdict } = require('../../frontend/js/culture-result.js');
 
-const OPEN_STATUSES = ['draft', 'pending', 'waiting_for_testing', 'in_progress', 'received', 'submitted'];
 
 /**
  * เกณฑ์มาตรฐานประจำแต่ละบริการ
@@ -232,19 +231,23 @@ function airCount(v, hasResult) {
 }
 
 /** ป้ายสถานะผ่าน/ไม่ผ่านของแต่ละแถว */
-function itemBadge(it) {
-  const r = String(it.item_result || '').toLowerCase();
-  if (['pass', 'normal', 'no_growth', 'ผ่าน', 'ไม่พบเชื้อ'].includes(r)) {
+/** ผลสรุปของทั้งใบ ใช้ทั้งแถบบนสุดและฉบับข้อความล้วน */
+const VERDICT_TEXT = { pass: 'ผ่านเกณฑ์', fail: 'ไม่ผ่านเกณฑ์', waiting: 'อยู่ระหว่างรอผล', incomplete: 'ผลยังไม่ครบ' };
+
+function itemBadge(it, rep) {
+  const r = rowVerdict(it, rep.service_code);
+  if (r === 'pass') {
     return '<span style="color:#15803d;font-weight:700;">ผ่าน</span>';
   }
-  if (['fail', 'growth', 'contaminated', 'ไม่ผ่าน', 'พบเชื้อ'].includes(r)) {
+  if (r === 'fail') {
     return '<span style="color:#b91c1c;font-weight:700;">ไม่ผ่าน</span>';
   }
   return '<span style="color:#94a3b8;">-</span>';
 }
 
 function buildHtml(rep, items, reportUrl) {
-  const waiting = OPEN_STATUSES.includes(String(rep.status || '').toLowerCase());
+  const verdict = reportVerdict(rep);
+  const waiting = verdict === 'waiting';
 
   const row = (label, value) => `
     <tr>
@@ -275,7 +278,7 @@ function buildHtml(rep, items, reportUrl) {
       <td style="${TD}color:#342838;">${esc(dash(it.location_name || it.sample_description))}</td>
       ${resultCells}
       <td style="${TD}color:#78687e;">${esc(dash(it.standard_criteria || it.standard_limit || (S && S.perItem)))}</td>
-      <td style="${TD}text-align:center;">${itemBadge(it)}</td>
+      <td style="${TD}text-align:center;">${itemBadge(it, rep)}</td>
     </tr>`;
   }).join('');
 
@@ -310,7 +313,7 @@ function buildHtml(rep, items, reportUrl) {
     <tr><td style="padding:24px;">
       ${waiting
         ? '<div style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:12px;padding:10px 14px;font-size:13px;margin-bottom:16px;">ใบนี้ยัง<strong>อยู่ระหว่างรอผลการตรวจ</strong> ข้อมูลด้านล่างจึงยังไม่ใช่ผลฉบับสมบูรณ์</div>'
-        : '<div style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:12px;padding:10px 14px;font-size:13px;margin-bottom:16px;">ห้องปฏิบัติการ<strong>ออกผลการตรวจเรียบร้อยแล้ว</strong></div>'}
+        : `<div style="${verdict === 'pass' ? 'background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;' : 'background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;'}border-radius:12px;padding:10px 14px;font-size:13px;margin-bottom:16px;">ห้องปฏิบัติการออกผลการตรวจแล้ว — ผลสรุปของใบ: <strong>${VERDICT_TEXT[verdict]}</strong></div>`}
 
       <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
         ${row('เลขที่เอกสาร', dash(rep.submission_no))}
@@ -359,6 +362,7 @@ function buildText(rep, items, reportUrl) {
     `สถานที่เก็บตัวอย่าง : ${dash(rep.ward_room)}`,
     `วันที่เก็บตัวอย่าง  : ${thaiDate(rep.sampling_date)}`,
     `วันที่รายงานผล     : ${thaiDate(rep.reported_date)}`,
+    `ผลสรุปของใบ       : ${VERDICT_TEXT[reportVerdict(rep)]}`,
     '',
     'ผลการตรวจวิเคราะห์'
   ];
@@ -590,7 +594,7 @@ module.exports = async (req, res) => {
     }
 
     // ---------- ผลไม่ครบ = ไม่ส่งเป็นใบออกผล ----------
-    const incomplete = items.filter(it => itemVerdict(it) === 'pending').map((it, i) => it.item_no || i + 1);
+    const incomplete = items.filter(it => ['pending', 'check'].includes(rowVerdict(it, rep.service_code))).map((it, i) => it.item_no || i + 1);
     const verdict = reportVerdict({ ...rep, report_items: items });
     if (verdict === 'incomplete' || (verdict === 'fail' && incomplete.length)) {
       return res.status(422).json({
@@ -598,6 +602,15 @@ module.exports = async (req, res) => {
         error: 'ยังส่งอีเมลไม่ได้ — ผลตรวจในใบนี้ยังไม่ครบ',
         hint: (incomplete.length ? `แถวที่ยังไม่มีผล: ${incomplete.join(', ')}` : 'ยังไม่มีรายการตัวอย่าง หรือมีช่องผลที่ว่างอยู่') +
               ' — ลงผลให้ครบ บันทึก แล้วกดส่งอีกครั้ง'
+      });
+    }
+
+    // หัวใบบอกว่าไม่ผ่านแต่ทุกแถวผ่าน เดาแทนไม่ได้ว่าฝั่งไหนถูก
+    if (verdict === 'fail' && !items.some(it => itemVerdict(it) === 'fail')) {
+      return res.status(422).json({
+        ok: false,
+        error: 'ยังส่งอีเมลไม่ได้ — ผลสรุปของใบไม่ตรงกับผลรายตัวอย่าง',
+        hint: 'หัวใบบันทึกว่าไม่ผ่าน แต่ไม่มีแถวใดไม่ผ่าน — เปิดใบที่หน้าลงผลตรวจ ตรวจผลแล้วบันทึกใหม่'
       });
     }
 
@@ -611,7 +624,7 @@ module.exports = async (req, res) => {
     const svc = encodeURIComponent(String(rep.service_code || '').toUpperCase());
     const reportUrl = base ? `${base}/workflow?tab=submission&service=${svc}` : '';
 
-    const waiting = OPEN_STATUSES.includes(String(rep.status || '').toLowerCase());
+    const waiting = verdict === 'waiting';
 
     // หัวเรื่องใช้ "หน่วยงานที่เข้าไปเก็บสิ่งส่งตรวจ" ไม่ใช่หน่วยงานผู้ส่งตรวจ
     // AIR-01 และ WTS-03 งานอาชีวอนามัย/IC เป็นผู้ส่งทุกใบ ถ้าใช้ department

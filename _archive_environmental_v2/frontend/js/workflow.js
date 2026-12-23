@@ -3376,7 +3376,7 @@ async function handleAdminSaveResults() {
     if (over.length) {
       const go = await Swal.fire({
         icon: 'warning',
-        title: 'ค่าเกินเกณฑ์หรืออ่านไม่ออก แต่สรุปว่าผ่าน',
+        title: 'ค่าเกินเกณฑ์หรืออาจเกินเกณฑ์ แต่สรุปว่าผ่าน',
         html: '<div class="text-xs text-left space-y-1">' + over.map(x => '<div>' + escapeAttr(x) + '</div>').join('')
           + '<div class="pt-2 text-slate-500">ถ้ายืนยัน ใบรายงานจะพิมพ์ตัวเลขนี้คู่กับผลว่าผ่าน</div></div>',
         showCancelButton: true,

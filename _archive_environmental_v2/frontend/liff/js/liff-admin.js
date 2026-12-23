@@ -43,7 +43,8 @@ function fmtThaiShort(iso) {
   const d = new Date(String(iso).slice(0, 10) + 'T00:00:00');
   return isNaN(d) ? String(iso) : `${d.getDate()} ${TH_MONTHS_A[d.getMonth()]} ${d.getFullYear() + 543}`;
 }
-const todayISO = () => new Date().toISOString().slice(0, 10);
+// วันที่ตามเวลาไทย เดิมใช้ UTC ก่อน 7 โมงเช้าจึงได้วันที่ของเมื่อวาน
+const todayISO = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 /** ค่าที่ส่งเข้า onclick="fn(...)" — คืนมาพร้อมเครื่องหมายคำพูดแล้ว ห้ามครอบซ้ำ */
 const jsArg = (v) => esc(JSON.stringify(String(v == null ? '' : v)));
@@ -376,8 +377,9 @@ function renderGridBody() {
   // ---- โหมดดูอย่างเดียว: แสดงผลที่ห้องแล็บลงไว้ ไม่มีช่องให้แก้ ----
   if (!Admin.isAdmin) {
     $a('grid-tbody').innerHTML = items.map((it, i) => {
-      const fail = window.itemVerdict(it) === 'fail';
-      const pending = window.itemVerdict(it) === 'pending';
+      const verdict = window.rowVerdict(it, Admin.active.service_code);
+      const fail = verdict === 'fail';
+      const pending = verdict === 'pending' || verdict === 'check';
       return `<tr class="hover:bg-slate-50">
         <td class="px-3 py-2.5 text-center text-xs font-bold text-slate-400 border-b border-slate-100">${it.item_no || i + 1}</td>
         ${roCell(it.location_name)}
@@ -388,7 +390,7 @@ function renderGridBody() {
             ? 'text-amber-700 bg-amber-50 border-amber-200'
             : fail ? 'text-rose-700 bg-rose-50 border-rose-200'
                    : 'text-emerald-700 bg-emerald-50 border-emerald-200'}">${
-            pending ? '⏳ รอผล' : fail ? '⚠️ ไม่ผ่าน' : '✅ ผ่าน'}</span></td>
+            verdict === 'check' ? '⚠️ ต้องตรวจสอบ' : pending ? '⏳ รอผล' : fail ? '⚠️ ไม่ผ่าน' : '✅ ผ่าน'}</span></td>
         ${roCell(it.remarks != null ? it.remarks : it.notes, 'text-slate-500')}
       </tr>`;
     }).join('');
@@ -397,7 +399,7 @@ function renderGridBody() {
   }
 
   $a('grid-tbody').innerHTML = items.map((it, i) => `
-    <tr data-item-no="${it.item_no || i + 1}" class="hover:bg-slate-50">
+    <tr data-item-no="${it.item_no || i + 1}" data-item-id="${esc(it.id)}" class="hover:bg-slate-50">
       <td class="px-3 py-2 text-center text-xs font-bold text-slate-400 border-b border-slate-100">${it.item_no || i + 1}</td>
       <td class="px-3 py-2 border-b border-slate-100">
         <input type="text" data-field="location_name" data-row="${i}" onkeydown="gridKey(event)" value="${esc(it.location_name)}"
@@ -514,14 +516,20 @@ async function saveResults() {
   const rows = Array.from(document.querySelectorAll('#grid-tbody tr[data-item-no]'));
   if (!rows.length) return;
 
+  // จับใบไว้ตั้งแต่เริ่ม ถ้าเปิดใบอื่นระหว่างรอ ผลต้องไม่ไปลงใบนั้น
+  const rep = Admin.active;
+  if (!rep) return;
+
+  const remarks = $a('grid-remarks').value.trim() || rep.remarks || null;
   const items = rows.map((tr, i) => {
     const f = {};
     tr.querySelectorAll('.grid-cell').forEach(el => { f[el.dataset.field] = String(el.value ?? '').trim(); });
     const itemNo = parseInt(tr.dataset.itemNo, 10) || i + 1;
-    const saved = (Admin.active.report_items || []).find(x => Number(x.item_no) === itemNo) || {};
+    const saved = (rep.report_items || []).find(x => String(x.id) === tr.dataset.itemId) || {};
     // ช่องที่ตารางของบริการนี้ไม่แสดง ต้องคงค่าเดิม ห้ามเขียนทับด้วย '-'
     const keep = (k) => (f[k] !== undefined ? f[k] : String(saved[k] ?? '')) || '-';
     return {
+      id: tr.dataset.itemId,
       item_no: itemNo,
       location_name: f.location_name || `จุดตรวจที่ ${i + 1}`,
       sample_description: f.sample_description || '',
@@ -538,7 +546,7 @@ async function saveResults() {
 
   // ผลที่พิมพ์กับช่องสรุปผลต้องไม่ขัดกัน ไม่งั้นใบรายงานกับอีเมลจะแจ้งผลคนละอย่าง
   const conflicts = items
-    .map(it => ({ no: it.item_no, why: window.missingResult(it, Admin.schema) || window.cultureConflict(it, Admin.active.service_code, it.item_result === 'fail') }))
+    .map(it => ({ no: it.item_no, why: window.missingResult(it, Admin.schema) || window.cultureConflict(it, rep.service_code, it.item_result === 'fail') }))
     .filter(c => c.why);
   if (conflicts.length) {
     return Swal.fire({
@@ -557,14 +565,14 @@ async function saveResults() {
   // ใบรายงานจึงพิมพ์ตัวเลขที่เกินเกณฑ์คู่กับคำว่าผ่าน ซึ่งขัดกันเอง
   // ไม่เปลี่ยนคำตัดสินให้อัตโนมัติ เพราะเป็นดุลพินิจของนักเทคนิคการแพทย์
   // ----------------------------------------------------------------------------
-  const overLimit = window.overLimit(items, Admin.active.service_code).map(esc);
+  const overLimit = window.overLimit(items, rep.service_code).map(esc);
 
   if (overLimit.length) {
     const go = await Swal.fire({
       icon: 'warning',
-      title: 'ค่าเกินเกณฑ์หรืออ่านไม่ออก แต่สรุปว่าผ่าน',
+      title: 'ค่าเกินเกณฑ์หรืออาจเกินเกณฑ์ แต่สรุปว่าผ่าน',
       html: '<div class="text-left text-sm text-slate-600 leading-relaxed">'
-          + '<div class="mb-2">พบ <b class="text-amber-600">' + overLimit.length + ' รายการ</b> ที่ค่าถึงหรือเกินเกณฑ์มาตรฐาน หรืออ่านเป็นตัวเลขไม่ได้ แต่ช่องสรุปผลเลือกไว้ว่า <b>ผ่าน</b></div>'
+          + '<div class="mb-2">พบ <b class="text-amber-600">' + overLimit.length + ' รายการ</b> ที่ค่าถึง เกิน หรืออาจเกินเกณฑ์มาตรฐาน แต่ช่องสรุปผลเลือกไว้ว่า <b>ผ่าน</b></div>'
           + '<div class="text-xs bg-amber-50 border border-amber-200 rounded-lg p-2.5 font-mono">'
           + overLimit.join('<br>') + '</div>'
           + '<div class="mt-2 text-xs text-slate-500">ถ้ายืนยัน ใบรายงานจะพิมพ์ตัวเลขนี้คู่กับผลว่าผ่าน</div></div>',
@@ -581,7 +589,7 @@ async function saveResults() {
     icon: hasFail ? 'warning' : 'question',
     title: 'ยืนยันการลงผลตรวจ',
     html: `<div class="text-sm text-slate-600">
-             <div class="font-mono font-bold text-[#6c5070]">${esc(Admin.active.submission_no)}</div>
+             <div class="font-mono font-bold text-[#6c5070]">${esc(rep.submission_no)}</div>
              <div class="mt-1">${items.length} รายการ · สรุป
                <b class="${hasFail ? 'text-rose-600' : 'text-emerald-600'}">${hasFail ? 'พบเชื้อ / ตกเกณฑ์' : 'ผ่านเกณฑ์ทั้งหมด'}</b></div>
              <div class="mt-2 text-xs text-slate-400">ผู้รายงานผล: ${esc(Admin.user.displayName || Admin.user.username)}</div>
@@ -593,14 +601,15 @@ async function saveResults() {
 
   Swal.fire({ title: 'กำลังบันทึกผล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
-  // 4.1 อัปเดตรายการย่อยทีละรายการ โดยจับคู่ด้วย item_no
+  // 4.1 อัปเดตรายการย่อยทีละรายการ โดยจับคู่ด้วยรหัสตัวอย่าง (id)
+  //     เลขลำดับใช้ซ้ำได้ ถ้าลบแล้วเพิ่มใหม่ด้วยเลขเดิม ผลจะไปลงผิดตัวอย่าง
   //     (ห้าม delete+insert เพราะจะทำให้เกิดรายการซ้ำถ้าบันทึกหลายรอบ)
   //
   // ก่อนเขียน ต้องแน่ใจว่าตัวอย่างในฐานข้อมูลยังตรงกับบนจอ
   // ถ้ามีคนเพิ่มหรือลบตัวอย่างหลังเปิดใบ ใบจะถูกปิดทั้งที่มีตัวอย่างไม่มีผล
-  const now = await window.supabaseClient.from('report_items').select('id, item_no').eq('report_id', Admin.active.id);
-  const nums = (now.data || []).map(r => Number(r.item_no)).sort((a, b) => a - b).join();
-  if (now.error || nums !== items.map(it => Number(it.item_no)).sort((a, b) => a - b).join()) {
+  const now = await window.supabaseClient.from('report_items').select('id').eq('report_id', rep.id);
+  const ids = (list) => list.map(r => String(r.id)).sort().join();
+  if (now.error || ids(now.data || []) !== ids(items)) {
     return Swal.fire({
       icon: 'error',
       title: 'ยังไม่ได้บันทึกผล',
@@ -612,17 +621,17 @@ async function saveResults() {
 
   const failed = [];
   for (const it of items) {
-    const { item_no, ...values } = it;
+    const { id, item_no, ...values } = it;
     let res = await window.supabaseClient
       .from('report_items').update(values)
-      .eq('report_id', Admin.active.id).eq('item_no', item_no).select();
+      .eq('report_id', rep.id).eq('id', id).select();
 
     // ถ้าฐานข้อมูลไม่รู้จักคอลัมน์ remarks ให้ลองใหม่โดยใช้ notes แทน
     if (res.error && /remarks/.test(res.error.message || '')) {
       const { remarks, ...rest } = values;
       res = await window.supabaseClient
         .from('report_items').update({ ...rest, notes: remarks })
-        .eq('report_id', Admin.active.id).eq('item_no', item_no).select();
+        .eq('report_id', rep.id).eq('id', id).select();
     }
 
     // update ที่ถูก RLS บล็อกจะไม่คืน error แต่จะไม่มีแถวไหนถูกแก้ -> ต้องเช็คจำนวนแถวด้วย
@@ -657,12 +666,13 @@ async function saveResults() {
     const { data: changed, error } = await window.supabaseClient.from('reports').update({
       status,
       overall_result: hasFail ? 'fail' : 'pass',
-      reported_date: todayISO(),
+      // แก้ใบที่ออกผลแล้วต้องคงวันรายงานเดิม · ใบรอตรวจมีวันที่ส่งตรวจติดมา จึงใช้วันนี้
+      reported_date: (['completed', 'tested'].includes(rep.status) && rep.reported_date) || todayISO(),
       reporter_name: Admin.user.displayName || Admin.user.username,
       approver_name: 'ทนพญ.ปราญชลี หรั่งอ่อน',
-      remarks: $a('grid-remarks').value.trim() || Admin.active.remarks || null,
+      remarks,
       updated_at: new Date().toISOString()
-    }).eq('id', Admin.active.id).select('id');
+    }).eq('id', rep.id).select('id');
 
     if (!error && (changed || []).length) { ok = true; break; }
     lastErr = error || { message: 'ไม่มีแถวใดถูกแก้ไข (อาจไม่มีสิทธิ์)' };
@@ -675,22 +685,24 @@ async function saveResults() {
   }
 
   // 4.3 แจ้งผลกลับเข้ากลุ่ม LINE ด้วย Flex Message
-  const notify = await window.LiffFlex.sendToLabGroup('result', Admin.active.id);
+  const notify = await window.LiffFlex.sendToLabGroup('result', rep.id);
 
   await Swal.fire({
     icon: 'success', title: 'ออกผลเรียบร้อย',
     html: `<div class="text-sm text-slate-600">
-             <div class="font-mono font-bold text-[#6c5070]">${esc(Admin.active.submission_no)}</div>
+             <div class="font-mono font-bold text-[#6c5070]">${esc(rep.submission_no)}</div>
              <div class="mt-2 text-xs ${notify.ok ? 'text-emerald-600' : 'text-amber-600'}">
                ${notify.ok ? '✅ แจ้งห้องแล็บแล้ว' : '⚠️ บันทึกแล้ว แต่ส่งแจ้งเตือนไม่สำเร็จ'}</div>
            </div>`,
     timer: 2200, showConfirmButton: false
   });
 
-  Admin.active = null;
-  $a('grid-wrap').classList.add('hidden');
-  $a('grid-empty').classList.remove('hidden');
-  $a('grid-remarks').value = '';
+  if (Admin.active === rep) {
+    Admin.active = null;
+    $a('grid-wrap').classList.add('hidden');
+    $a('grid-empty').classList.remove('hidden');
+    $a('grid-remarks').value = '';
+  }
   await loadQueue();
 }
 

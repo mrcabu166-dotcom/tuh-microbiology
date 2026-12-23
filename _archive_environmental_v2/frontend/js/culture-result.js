@@ -26,20 +26,31 @@
     if (NONE.test(t)) return 'none';
     const m = t.match(COUNT);
     if (!m) return 'found';
-    return (m[1] === '<' || m[1] === '≤' || Number(m[2].replace(/,/g, '')) === 0) ? 'none' : 'count';
+    if (m[1] === '<' || m[1] === '≤') return 'none';
+    // "> 0" แปลว่าพบเชื้อ ไม่ใช่ศูนย์
+    return !m[1] && Number(m[2].replace(/,/g, '')) === 0 ? 'none' : 'count';
   }
+
+  // เกณฑ์ของบริการเหล่านี้คือ "ไม่พบเชื้อ" ลงผลเป็นจำนวนแล้วเลือกผ่านจึงขัดกัน
+  // DRG-07 และน้ำไม่อยู่ในนี้ เพราะจำนวนเชื้อที่ไม่เกินเกณฑ์อาจผ่านได้
+  const ABSENCE = ['STR_02', 'FOD_06', 'DRG_08'];
 
   /**
    * คืนข้อความอธิบายเมื่อผลขัดกัน หรือ '' เมื่อไม่ขัดกัน
-   * AIR-01 ไม่ตรวจที่นี่ เพราะรายงานเป็นจำนวนโคโลนีและมีเกณฑ์ตัวเลขของตัวเอง
+   * AIR-01 รายงานเป็นจำนวนโคโลนี ตรวจแค่ว่าอ่านเป็นจำนวนได้ ส่วนการเกินเกณฑ์ใช้ overLimit
    */
   function cultureConflict(item, serviceCode, failed) {
-    if (String(serviceCode || '').toUpperCase() === 'AIR_01') return '';
+    const code = String(serviceCode || '').toUpperCase();
     const values = [item.bacteria_count, item.fungus_count];
     const findings = values.map(cultureFinding);
 
+    if (code === 'AIR_01') {
+      const bad = failed ? undefined : values.find((v, i) => findings[i] === 'found' && Number.isNaN(countValue(v)));
+      return bad === undefined ? '' : `ค่า "${String(bad).trim()}" อ่านเป็นจำนวนโคโลนีไม่ได้ แต่เลือก "ผ่าน"`;
+    }
+
     if (findings.every(f => f === 'blank')) return 'ยังไม่ได้ลงผลเพาะเชื้อ';
-    const at = findings.indexOf('found');
+    const at = findings.findIndex(f => f === 'found' || (f === 'count' && !failed && ABSENCE.includes(code)));
     if (at !== -1 && !failed) return `ลงผลว่า "${String(values[at]).trim()}" แต่เลือก "ผ่าน"`;
     if (failed && at === -1 && !findings.includes('count')) return 'ลงผลว่าไม่พบเชื้อ แต่เลือก "ตกเกณฑ์"';
     return '';
@@ -48,6 +59,7 @@
   /**
    * จำนวนโคโลนีเป็นตัวเลข ใช้เทียบเกณฑ์ เช่น "1,200" -> 1200 · "2 x 10^3" -> 2000
    * TNTC (มากจนนับไม่ได้) -> Infinity · ว่างหรืออ่านไม่ออก -> NaN
+   * ไม่รวมเครื่องหมาย < > จะเทียบเกณฑ์ให้ใช้ reachesLimit
    */
   function countValue(value) {
     const t = String(value == null ? '' : value).trim();
@@ -56,9 +68,19 @@
     if (!m) return NaN;
     const base = Number(m[2].replace(/,/g, ''));
     const power = m[4] ? Number(m[4].replace(/\D/g, '')) : (m[3] ? 1 : null);
-    const n = power === null ? base : (m[3] ? base * Math.pow(10, power) : Math.pow(base, power));
-    // "< 500" ยังไม่ถึง 500
-    return m[1] === '<' ? n - Math.min(1, n) / 2 : n;
+    return power === null ? base : (m[3] ? base * Math.pow(10, power) : Math.pow(base, power));
+  }
+
+  /**
+   * ค่าจริงมีโอกาสถึงเกณฑ์หรือไม่ (เกณฑ์คือ "น้อยกว่า max")
+   * "< 500" ไม่ถึง 500 แน่นอน · "< 501" กับ "> 499" ยังบอกไม่ได้ จึงถือว่าอาจถึง
+   */
+  function reachesLimit(value, max) {
+    const n = countValue(value);
+    if (Number.isNaN(n)) return cultureFinding(value) !== 'none';
+    const sign = String(value).trim()[0];
+    if (sign === '>' || sign === '≥') return true;
+    return sign === '<' ? n > max : n >= max;
   }
 
   /**
@@ -91,15 +113,14 @@
   };
 
   /**
-   * แถวที่เลือก "ผ่าน" ทั้งที่ค่าถึงเกณฑ์หรืออ่านเป็นตัวเลขไม่ออก
+   * แถวที่เลือก "ผ่าน" ทั้งที่ค่าถึงหรืออาจถึงเกณฑ์
    * ใช้ถามยืนยันเท่านั้น ไม่เปลี่ยนคำตัดสิน เพราะเป็นดุลพินิจของนักเทคนิคการแพทย์
    */
   function overLimit(items, serviceCode) {
     const limits = LIMITS[String(serviceCode || '').toUpperCase()] || {};
     const hits = [];
     items.filter(it => it.item_result === 'pass').forEach(it => Object.keys(limits).forEach(k => {
-      const n = countValue(it[k]);
-      if (Number.isNaN(n) || n >= limits[k].max) {
+      if (reachesLimit(it[k], limits[k].max)) {
         hits.push(`แถวที่ ${it.item_no}: ${limits[k].label} = ${it[k]} ${limits[k].unit} (เกณฑ์ < ${limits[k].max})`);
       }
     }));
@@ -119,6 +140,18 @@
   const TWO_FIELDS = ['AIR_01', 'FOD_06'];
 
   /**
+   * ผลของหนึ่งแถวหลังตรวจข้อมูลจริง: เพิ่ม 'check' เมื่อเลือกผ่านแต่ผลขาดช่องหรือขัดกัน
+   * ป้ายรายแถวกับผลสรุปทั้งใบต้องใช้ตัวนี้ทั้งคู่ ไม่งั้นใบไม่ครบแต่แถวยังขึ้นว่าผ่าน
+   */
+  function rowVerdict(item, serviceCode) {
+    const v = itemVerdict(item);
+    if (v !== 'pass') return v;
+    const required = TWO_FIELDS.includes(String(serviceCode || '').toUpperCase())
+      ? [item.bacteria_count, item.fungus_count] : [item.bacteria_count];
+    return required.some(x => cultureFinding(x) === 'blank') || cultureConflict(item, serviceCode, false) ? 'check' : 'pass';
+  }
+
+  /**
    * ผลสรุปของทั้งใบ: 'waiting' ยังไม่ออกผล · 'fail' · 'incomplete' ออกผลแล้วแต่ข้อมูลไม่ครบ · 'pass'
    * สถานะ completed แปลว่า "ตรวจเสร็จ" ไม่ได้แปลว่า "ผ่าน" จึงต้องดูผลรายตัวอย่างด้วยเสมอ
    */
@@ -127,11 +160,7 @@
     if (OPEN.includes(String(rep.status || '').toLowerCase()) || overall === 'pending') return 'waiting';
     const items = Array.isArray(rep.report_items) ? rep.report_items : (rep.items || []);
     if (itemVerdict({ item_result: overall }) === 'fail' || items.some(i => itemVerdict(i) === 'fail')) return 'fail';
-    const two = TWO_FIELDS.includes(String(rep.service_code || '').toUpperCase());
-    const complete = items.length > 0 && items.every(i => itemVerdict(i) === 'pass'
-      && !cultureConflict(i, rep.service_code, false)
-      && (!two || (cultureFinding(i.bacteria_count) !== 'blank' && cultureFinding(i.fungus_count) !== 'blank')));
-    return complete ? 'pass' : 'incomplete';
+    return items.length > 0 && items.every(i => rowVerdict(i, rep.service_code) === 'pass') ? 'pass' : 'incomplete';
   }
 
   /** ข้อความผลเพาะเชื้อตามที่ลงไว้จริง ช่องว่างคือ '-' ห้ามเติมว่าไม่พบเชื้อแทน */
@@ -141,7 +170,7 @@
   }
 
   const api = { cultureFinding, cultureConflict, countValue, cultureOptions, missingResult,
-    overLimit, itemVerdict, reportVerdict, cultureText };
+    reachesLimit, overLimit, itemVerdict, rowVerdict, reportVerdict, cultureText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);

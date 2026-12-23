@@ -372,11 +372,17 @@ async function previewReportModal(reportId) {
   const verdict = window.reportVerdict(rep);
   const isPending = verdict === 'waiting' || verdict === 'incomplete';
   const isPass = verdict === 'pass';
-  const rowText = (it, v, none) => (isPending || window.itemVerdict(it) === 'pending') ? 'รอตรวจ'
+  const rowText = (it, v, none) => (isPending || window.rowVerdict(it, srvCode) === 'pending') ? 'รอตรวจ'
     : (window.cultureFinding(v) === 'none' ? none : window.cultureText(v));
+  // แถวที่ยังสรุปไม่ได้ในใบที่ออกผลแล้ว ต้องไม่ขึ้นว่าผ่านหรือไม่ผ่าน
+  const rowOpen = (it) => isPending || !['pass', 'fail'].includes(window.rowVerdict(it, srvCode));
+  const openText = (it) => (verdict !== 'waiting' && window.rowVerdict(it, srvCode) === 'check') ? 'ต้องตรวจสอบ' : 'รอตรวจ';
 
-  const isDrugBioburden = (srvCode === 'DRG_08') || (rep.service_name && rep.service_name.includes('ปนเปื้อน'));
-  const isDrugSterility = !isDrugBioburden && ((srvCode === 'DRG_07') || (rep.service_name && (rep.service_name.includes('Drug') || rep.service_name.includes('ยา') || rep.service_name.includes('ปลอดเชื้อ'))));
+  // DRG-07 = การปนเปื้อน · DRG-08 = ยาปลอดเชื้อ (ตรงกับ report_view.html)
+  // มีรหัสให้เชื่อรหัส เดาจากชื่อเฉพาะใบเก่าที่ไม่มีรหัส เพราะชื่อบริการทั้งสองคล้ายกัน
+  const name = srvCode ? '' : String(rep.service_name || '');
+  const isDrugBioburden = srvCode === 'DRG_07' || name.includes('ปนเปื้อน');
+  const isDrugSterility = !isDrugBioburden && (srvCode === 'DRG_08' || ['Drug', 'ยา', 'ปลอดเชื้อ'].some(w => name.includes(w)));
   const isFood = !isDrugBioburden && !isDrugSterility && ((srvCode === 'FOD_06') || (rep.service_name && rep.service_name.includes('Food')) || (rep.department && rep.department.includes('โภชนาการ')));
   const isWaterSurface = !isDrugBioburden && !isDrugSterility && !isFood && ((srvCode === 'WTS_03' || srvCode === 'WTO_04' || srvCode === 'WTM_05') || (rep.service_name && (rep.service_name.includes('Water') || rep.service_name.includes('Surface'))));
   const isSterility = !isDrugBioburden && !isDrugSterility && !isFood && !isWaterSurface && ((srvCode === 'STR_02') || (rep.service_name && rep.service_name.includes('Sterility')));
@@ -398,16 +404,16 @@ async function previewReportModal(reportId) {
     itemsHtml = items.map((it, idx) => {
       const drugName = it.drug_name || it.prepared_medicine || it.location_name || it.sample_description || (rep.prepared_medicine || `ตัวอย่างที่ ${idx + 1}`);
       const resText = rowText(it, it.culture_result || it.bacteria_count, 'No growth');
-      const itPass = window.itemVerdict(it) === 'pass';
+      const itPass = window.rowVerdict(it, srvCode) === 'pass';
       return `
         <tr class="border-b border-slate-100 text-xs">
           <td class="p-2 text-center text-slate-500 font-bold">${idx + 1}</td>
           <td class="p-2 font-bold text-slate-800">${escapeHtml(drugName)}</td>
-          <td class="p-2 text-center font-mono font-bold ${isPending ? 'text-amber-700' : (itPass ? 'text-emerald-700' : 'text-rose-700')}">${escapeHtml(resText)}</td>
+          <td class="p-2 text-center font-mono font-bold ${rowOpen(it) ? 'text-amber-700' : (itPass ? 'text-emerald-700' : 'text-rose-700')}">${escapeHtml(resText)}</td>
           <td class="p-2 text-center text-slate-600">${escapeHtml(it.notes || '-')}</td>
           <td class="p-2 text-center">
-            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-amber-100 text-amber-800' : (itPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
-              ${isPending ? 'รอตรวจ' : (itPass ? 'ผ่าน' : 'ตกเกณฑ์')}
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${rowOpen(it) ? 'bg-amber-100 text-amber-800' : (itPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
+              ${rowOpen(it) ? openText(it) : (itPass ? 'ผ่าน' : 'ตกเกณฑ์')}
             </span>
           </td>
         </tr>
@@ -426,12 +432,12 @@ async function previewReportModal(reportId) {
     itemsHtml = items.map((it, idx) => {
       const drugName = it.drug_name || it.location_name || it.sample_description || `รายการยาที่ ${idx + 1}`;
       const resText = rowText(it, it.culture_result || it.bacteria_count, 'No growth');
-      const itPass = window.itemVerdict(it) === 'pass';
+      const itPass = window.rowVerdict(it, srvCode) === 'pass';
       return `
         <tr class="border-b border-slate-100 text-xs">
           <td class="p-2 text-center text-slate-500 font-bold">${idx + 1}</td>
           <td class="p-2 font-bold text-slate-800">${escapeHtml(drugName)}</td>
-          <td class="p-2 text-center font-mono font-bold ${isPending ? 'text-amber-700' : (itPass ? 'text-emerald-700' : 'text-rose-700')}">${escapeHtml(resText)}</td>
+          <td class="p-2 text-center font-mono font-bold ${rowOpen(it) ? 'text-amber-700' : (itPass ? 'text-emerald-700' : 'text-rose-700')}">${escapeHtml(resText)}</td>
           <td class="p-2 text-center text-slate-600">${escapeHtml(it.notes || it.remarks || '-')}</td>
         </tr>
       `;
@@ -458,8 +464,8 @@ async function previewReportModal(reportId) {
           <td class="p-2 text-center font-bold ${ecoli === 'ไม่พบเชื้อ' ? 'text-emerald-700' : (ecoli === '-' ? 'text-slate-400' : 'text-rose-700')}">${escapeHtml(ecoli)}</td>
           <td class="p-2 text-center font-bold ${pa === 'ไม่พบเชื้อ' ? 'text-emerald-700' : (pa === '-' ? 'text-slate-400' : 'text-rose-700')}">${escapeHtml(pa)}</td>
           <td class="p-2 text-center">
-            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-amber-100 text-amber-800' : (window.itemVerdict(it) === 'fail' ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800')}">
-              ${isPending ? 'รอตรวจ' : (window.itemVerdict(it) === 'fail' ? 'ไม่ผ่าน' : 'ตรวจแล้ว')}
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${rowOpen(it) ? 'bg-amber-100 text-amber-800' : (window.rowVerdict(it, srvCode) === 'fail' ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800')}">
+              ${rowOpen(it) ? openText(it) : (window.rowVerdict(it, srvCode) === 'fail' ? 'ไม่ผ่าน' : 'ตรวจแล้ว')}
             </span>
           </td>
         </tr>
@@ -484,10 +490,10 @@ async function previewReportModal(reportId) {
         <tr class="border-b border-slate-100 text-xs">
           <td class="p-2 text-center text-slate-500 font-bold">${idx + 1}</td>
           <td class="p-2 font-medium text-slate-800">${escapeHtml(loc)}</td>
-          <td class="p-2 text-center font-mono font-bold ${isPending ? 'text-amber-700' : (window.itemVerdict(it) === 'fail' ? 'text-rose-700' : 'text-emerald-700')}">${escapeHtml(culture)}</td>
+          <td class="p-2 text-center font-mono font-bold ${rowOpen(it) ? 'text-amber-700' : (window.rowVerdict(it, srvCode) === 'fail' ? 'text-rose-700' : 'text-emerald-700')}">${escapeHtml(culture)}</td>
           <td class="p-2 text-center">
-            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-amber-100 text-amber-800' : (window.itemVerdict(it) === 'fail' ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800')}">
-              ${isPending ? 'รอตรวจ' : (window.itemVerdict(it) === 'fail' ? 'ไม่ผ่าน' : 'ตรวจแล้ว')}
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${rowOpen(it) ? 'bg-amber-100 text-amber-800' : (window.rowVerdict(it, srvCode) === 'fail' ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800')}">
+              ${rowOpen(it) ? openText(it) : (window.rowVerdict(it, srvCode) === 'fail' ? 'ไม่ผ่าน' : 'ตรวจแล้ว')}
             </span>
           </td>
         </tr>
@@ -512,8 +518,8 @@ async function previewReportModal(reportId) {
         <td class="p-2 text-center font-mono">${escapeHtml(isPending ? '-' : (it.bacteria_count ?? '-'))}</td>
         <td class="p-2 text-center font-mono">${escapeHtml(isPending ? '-' : (it.fungus_count ?? '-'))}</td>
         <td class="p-2 text-center">
-          <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-amber-100 text-amber-800' : (window.itemVerdict(it) === 'pass' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
-            ${isPending ? 'รอตรวจ' : (window.itemVerdict(it) === 'pass' ? 'Pass' : 'Fail')}
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold ${rowOpen(it) ? 'bg-amber-100 text-amber-800' : (window.rowVerdict(it, srvCode) === 'pass' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
+            ${rowOpen(it) ? openText(it) : (window.rowVerdict(it, srvCode) === 'pass' ? 'Pass' : 'Fail')}
           </span>
         </td>
       </tr>

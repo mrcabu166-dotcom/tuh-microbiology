@@ -227,9 +227,9 @@
 
   <!-- JS Dependencies -->
   <script src="js/supabase-config.js"></script>
-  <script src="js/auth.js?v=20261223c"></script>
-  <script src="js/db.js?v=20261223c"></script>
-  <script src="js/culture-result.js?v=20261223c"></script>
+  <script src="js/auth.js?v=20261223d"></script>
+  <script src="js/db.js?v=20261223d"></script>
+  <script src="js/culture-result.js?v=20261223d"></script>
   <script>
     document.addEventListener('DOMContentLoaded', async () => {
       // ==========================================================================
@@ -560,10 +560,11 @@
             const drugName = it.drug_name || it.prepared_medicine || it.location_name || it.sample_description || (rep.prepared_medicine || `ตัวอย่างที่ ${idx + 1}`);
             // แสดงตามที่ลงผลจริง เดิมเทียบแค่คำว่า Growth ตรงตัว ใบที่ลงเป็นชื่อเชื้อจึงกลายเป็น No growth
             const raw = it.culture_result || it.bacteria_count || it.tamc;
-            const cultureResult = (isPending || window.itemVerdict(it) === 'pending') ? '⏳ รอตรวจ'
+            const cultureResult = (isPending || window.rowVerdict(it, CODE) === 'pending') ? '⏳ รอตรวจ'
               : (window.cultureFinding(raw) === 'none' ? 'No growth' : window.cultureText(raw));
-            const itPass = window.itemVerdict(it) === 'pass';
-            const itWaiting = isPending || window.itemVerdict(it) === 'pending';
+            const itPass = window.rowVerdict(it, CODE) === 'pass';
+            const itWaiting = isPending || window.rowVerdict(it, CODE) === 'pending';
+            const itCheck = !itWaiting && window.rowVerdict(it, CODE) === 'check';
             const rawNotes = String(it.notes !== undefined && it.notes !== null ? it.notes : (it.remarks || '-')).trim();
             let notes = rawNotes;
             if (rawNotes.endsWith('.0')) {
@@ -581,8 +582,8 @@
                 <td class="border border-slate-300 p-2.5 text-center font-mono font-bold ${itPass ? 'text-emerald-700 bg-emerald-50/20' : 'text-rose-700 bg-rose-50/20'}">${escapeHtml(cultureResult)}</td>
                 <td class="border border-slate-300 p-2.5 text-center font-mono text-slate-600">${escapeHtml(notes)}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
-                  <span class="inline-block px-2.5 py-0.5 rounded text-[11px] font-bold ${itWaiting ? 'bg-amber-100 text-amber-800' : (itPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
-                    ${itWaiting ? 'รอตรวจ' : (itPass ? 'ผ่าน' : 'ไม่ผ่าน')}
+                  <span class="inline-block px-2.5 py-0.5 rounded text-[11px] font-bold ${itWaiting || itCheck ? 'bg-amber-100 text-amber-800' : (itPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
+                    ${itWaiting ? 'รอตรวจ' : itCheck ? 'ต้องตรวจสอบ' : (itPass ? 'ผ่าน' : 'ไม่ผ่าน')}
                   </span>
                 </td>
               </tr>
@@ -635,10 +636,11 @@
             const drugName = it.drug_name || it.location_name || it.sample_description || `รายการยาที่ ${idx + 1}`;
             // แสดงตามที่ลงผลจริง เดิมเทียบแค่คำว่า Growth ตรงตัว ใบที่ลงเป็นชื่อเชื้อจึงกลายเป็น No growth
             const raw = it.culture_result || it.bacteria_count;
-            const cultureResult = (isPending || window.itemVerdict(it) === 'pending') ? '⏳ รอตรวจ'
+            const cultureResult = (isPending || window.rowVerdict(it, CODE) === 'pending') ? '⏳ รอตรวจ'
               : (window.cultureFinding(raw) === 'none' ? 'No growth' : window.cultureText(raw));
-            const itPass = window.itemVerdict(it) === 'pass';
-            const itWaiting = isPending || window.itemVerdict(it) === 'pending';
+            const itPass = window.rowVerdict(it, CODE) === 'pass';
+            const itWaiting = isPending || window.rowVerdict(it, CODE) === 'pending';
+            const itCheck = !itWaiting && window.rowVerdict(it, CODE) === 'check';
             const rawNotes = String(it.notes !== undefined && it.notes !== null ? it.notes : (it.remarks || '-')).trim();
             let notes = rawNotes;
             if (rawNotes.endsWith('.0')) {
@@ -690,8 +692,9 @@
               : (window.cultureFinding(v) === 'none' ? 'ไม่พบเชื้อ' : window.cultureText(v));
             const ecoliResult = foodText(it.bacteria_count);
             const paResult = foodText(it.fungus_count);
-            const itFail = window.itemVerdict(it) === 'fail';
-            const itWaiting = isPending || window.itemVerdict(it) === 'pending';
+            const itFail = window.rowVerdict(it, CODE) === 'fail';
+            const itWaiting = isPending || window.rowVerdict(it, CODE) === 'pending';
+            const itCheck = !itWaiting && window.rowVerdict(it, CODE) === 'check';
             const isRowTested = !itWaiting;
 
             return `
@@ -702,8 +705,8 @@
                 <td class="border border-slate-300 p-2.5 text-center font-bold ${ecoliResult === 'ไม่พบเชื้อ' ? 'text-emerald-700 bg-emerald-50/20' : (ecoliResult === '-' ? 'text-slate-400' : 'text-rose-700 bg-rose-50/20')}">${escapeHtml(ecoliResult)}</td>
                 <td class="border border-slate-300 p-2.5 text-center font-bold ${paResult === 'ไม่พบเชื้อ' ? 'text-emerald-700 bg-emerald-50/20' : (paResult === '-' ? 'text-slate-400' : 'text-rose-700 bg-rose-50/20')}">${escapeHtml(paResult)}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
-                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${!isRowTested ? 'bg-amber-100 text-amber-800' : (itFail ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800')}">
-                    ${!isRowTested ? 'รอตรวจ' : (itFail ? 'พบเชื้อ' : 'ตรวจแล้ว')}
+                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${!isRowTested || itCheck ? 'bg-amber-100 text-amber-800' : (itFail ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800')}">
+                    ${!isRowTested ? 'รอตรวจ' : itCheck ? 'ต้องตรวจสอบ' : (itFail ? 'พบเชื้อ' : 'ตรวจแล้ว')}
                   </span>
                 </td>
                 <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${escapeHtml(it.notes || it.remarks || '-')}</td>
@@ -763,8 +766,9 @@
             // ทำให้ใบรายงานแสดงว่าไม่พบเชื้อ ทั้งที่ผลจริงเป็นชื่อเชื้อที่เพาะขึ้น
             const cultureRaw = String(it.culture_result || it.bacteria_count || '').trim();
             const culture = isPending ? '⏳ รอตรวจ' : window.cultureText(cultureRaw);
-            const itFail = window.itemVerdict(it) === 'fail';
-            const itWaiting = isPending || window.itemVerdict(it) === 'pending';
+            const itFail = window.rowVerdict(it, CODE) === 'fail';
+            const itWaiting = isPending || window.rowVerdict(it, CODE) === 'pending';
+            const itCheck = !itWaiting && window.rowVerdict(it, CODE) === 'check';
             const isRowTested = !itWaiting;
             const notes = it.notes || it.remarks || (itWaiting ? 'รอผลตรวจ' : '');
 
@@ -776,8 +780,8 @@
                 <td class="border border-slate-300 p-2.5 text-center font-mono font-medium text-slate-800">${escapeHtml(culture)}</td>
                 <td class="border border-slate-300 p-2.5 text-center text-slate-500">${escapeHtml(notes)}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
-                  <span class="inline-block px-3 py-0.5 rounded-full text-[11px] font-bold ${!isRowTested ? 'bg-amber-100 text-amber-800' : (itFail ? 'bg-rose-100 text-rose-800' : 'bg-[#d4edda] text-[#155724]')}">
-                    ${!isRowTested ? 'รอตรวจ' : (itFail ? 'ไม่ผ่าน' : 'ตรวจแล้ว')}
+                  <span class="inline-block px-3 py-0.5 rounded-full text-[11px] font-bold ${!isRowTested || itCheck ? 'bg-amber-100 text-amber-800' : (itFail ? 'bg-rose-100 text-rose-800' : 'bg-[#d4edda] text-[#155724]')}">
+                    ${!isRowTested ? 'รอตรวจ' : itCheck ? 'ต้องตรวจสอบ' : (itFail ? 'ไม่ผ่าน' : 'ตรวจแล้ว')}
                   </span>
                 </td>
               </tr>
@@ -808,10 +812,11 @@
           tbody.innerHTML = items.map((it, idx) => {
             const bloodBag = it.blood_bag_no || it.location_name || `ถุงเลือดที่ ${idx + 1}`;
             const prodType = it.product_type || it.sample_description || 'PRC';
-            const itPass = window.itemVerdict(it) === 'pass';
-            const itWaiting = isPending || window.itemVerdict(it) === 'pending';
+            const itPass = window.rowVerdict(it, CODE) === 'pass';
+            const itWaiting = isPending || window.rowVerdict(it, CODE) === 'pending';
+            const itCheck = !itWaiting && window.rowVerdict(it, CODE) === 'check';
             const isSterile = itWaiting ? '-' : (itPass ? '✅ ปลอดเชื้อ' : '-');
-            const isContam = itWaiting ? '-' : (!itPass ? '⚠️ พบเชื้อ' : '-');
+            const isContam = itWaiting || itCheck ? '-' : (!itPass ? '⚠️ พบเชื้อ' : '-');
 
             return `
               <tr class="hover:bg-slate-50 border-b border-slate-200 text-xs align-top">
@@ -821,10 +826,10 @@
                   <div class="font-bold text-[#6c5070]">${escapeHtml(prodType)}</div>
                 </td>
                 <td class="border border-slate-300 p-2.5 text-center font-bold ${itPass ? 'text-emerald-700 bg-emerald-50/30' : 'text-slate-400'}">${isSterile}</td>
-                <td class="border border-slate-300 p-2.5 text-center font-bold ${!itPass ? 'text-rose-700 bg-rose-50/30' : 'text-slate-400'}">${isContam}</td>
+                <td class="border border-slate-300 p-2.5 text-center font-bold ${!itPass && !itCheck && !itWaiting ? 'text-rose-700 bg-rose-50/30' : 'text-slate-400'}">${isContam}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
-                  <span class="text-[10px] font-bold px-2 py-0.5 rounded ${itWaiting ? 'bg-amber-100 text-amber-800' : (itPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
-                    ${itWaiting ? 'รอตรวจ' : (itPass ? 'ผ่าน' : 'ไม่ผ่าน')}
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded ${itWaiting || itCheck ? 'bg-amber-100 text-amber-800' : (itPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
+                    ${itWaiting ? 'รอตรวจ' : itCheck ? 'ต้องตรวจสอบ' : (itPass ? 'ผ่าน' : 'ไม่ผ่าน')}
                   </span>
                 </td>
                 <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${escapeHtml(it.notes || it.remarks || (itWaiting ? 'รอผลตรวจ' : (itPass ? 'ปกติ' : '-')))}</td>
@@ -861,10 +866,11 @@
             const ward = it.ward_name || (it.raw_data && it.raw_data.ward_name)
                       || rep.ward_room || rep.department || '-';
             const loc = it.location_name || it.sample_description || ('จุดตรวจที่ ' + (idx + 1));
-            const itWaiting = isPending || window.itemVerdict(it) === 'pending';
+            const itWaiting = isPending || window.rowVerdict(it, CODE) === 'pending';
+            const itCheck = !itWaiting && window.rowVerdict(it, CODE) === 'check';
             const bacCount = itWaiting ? '⏳ รอตรวจ' : (String(it.bacteria_count ?? '').trim() || '-');
             const fungCount = itWaiting ? '⏳ รอตรวจ' : (String(it.fungus_count ?? '').trim() || '-');
-            const itPass = window.itemVerdict(it) === 'pass';
+            const itPass = window.rowVerdict(it, CODE) === 'pass';
 
             return `
               <tr class="hover:bg-slate-50 border-b border-slate-200 text-xs align-top">
@@ -876,8 +882,8 @@
                 <td class="border border-slate-300 p-2.5 text-center font-mono font-bold text-slate-800 bg-slate-50/30 whitespace-nowrap">${escapeHtml(bacCount)}</td>
                 <td class="border border-slate-300 p-2.5 text-center font-mono font-bold text-slate-800 bg-slate-50/30 whitespace-nowrap">${escapeHtml(fungCount)}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
-                  <span class="text-[10px] font-bold px-2 py-0.5 rounded ${itWaiting ? 'bg-amber-100 text-amber-800' : (itPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
-                    ${itWaiting ? 'รอตรวจ' : (itPass ? 'ผ่าน' : 'ไม่ผ่าน')}
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded ${itWaiting || itCheck ? 'bg-amber-100 text-amber-800' : (itPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
+                    ${itWaiting ? 'รอตรวจ' : itCheck ? 'ต้องตรวจสอบ' : (itPass ? 'ผ่าน' : 'ไม่ผ่าน')}
                   </span>
                 </td>
                 <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${escapeHtml(it.notes || it.remarks || (itWaiting ? 'รอผลตรวจ' : (itPass ? 'ปกติ' : '-')))}</td>
