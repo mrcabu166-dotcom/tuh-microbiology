@@ -15,7 +15,7 @@
     'ไม่พบ(เชื้อ)?(จุลชีพ|จุลินทรีย์|แบคทีเรีย)?(ก่อโรค)?|ปลอดเชื้อ)' + DURATION + '\\s*\\.?$', 'i');
   // ต้องเป็นตัวเลขที่ถูกรูปแบบ "1..2" หรือ "12,00" ถือว่าอ่านไม่ออก
   // ตัวเลขล้วนหรือมีหน่วย เช่น 0 · 25 CFU/mL · < 10^2 CFU/g
-  const COUNT = /^([<>≤≥]?)\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(\s*[x×]\s*10)?(\s*\^\s*\d+)?\s*(cfu\b.*)?$/i;
+  const COUNT = /^(<=|>=|[<>≤≥]?)\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(\s*[x×]\s*10)?(\s*\^\s*\d+)?\s*(cfu\b.*)?$/i;
 
   /**
    * 'blank' ยังไม่ลงผล · 'none' ไม่พบเชื้อ · 'count' เป็นจำนวน · 'found' พบเชื้อ
@@ -27,7 +27,7 @@
     if (NONE.test(t)) return 'none';
     const m = t.match(COUNT);
     if (!m) return 'found';
-    if (m[1] === '<' || m[1] === '≤') return 'none';
+    if (['<', '≤', '<='].includes(m[1])) return 'none';
     // "> 0" แปลว่าพบเชื้อ ไม่ใช่ศูนย์
     return !m[1] && Number(m[2].replace(/,/g, '')) === 0 ? 'none' : 'count';
   }
@@ -36,6 +36,8 @@
    * เกณฑ์ที่พิมพ์ในใบรายงานและอีเมลของทุกบริการนอกจาก AIR-01 คือ "ไม่พบเชื้อ"
    * ลงผลเป็นจำนวนแล้วเลือกผ่านจึงขัดกัน ถ้าห้องแล็บเปลี่ยนเป็นเกณฑ์เชิงปริมาณ ต้องแก้ที่นี่และข้อความเกณฑ์พร้อมกัน
    */
+  const NAME_ONLY = ['DRG_07', 'WTS_03', 'WTO_04', 'WTM_05'];
+
   /**
    * คืนข้อความอธิบายเมื่อผลขัดกัน หรือ '' เมื่อไม่ขัดกัน
    * AIR-01 รายงานเป็นจำนวนโคโลนี ตรวจแค่ว่าอ่านเป็นจำนวนได้ ส่วนการเกินเกณฑ์ใช้ overLimit
@@ -52,6 +54,9 @@
     }
 
     if (findings.every(f => f === 'blank')) return 'ยังไม่ได้ลงผลเพาะเชื้อ';
+    // งานเหล่านี้รายงานเป็นชื่อเชื้อหรือ No growth ไม่รายงานปริมาณ
+    const amount = NAME_ONLY.includes(code) ? values.find((v, i) => findings[i] === 'count') : undefined;
+    if (amount !== undefined) return `ลงเป็นปริมาณ "${String(amount).trim()}" ให้ลงชื่อเชื้อหรือ No growth`;
     const at = findings.findIndex(f => f === 'found' || (f === 'count' && !failed));
     if (at !== -1 && !failed) return `ลงผลว่า "${String(values[at]).trim()}" แต่เลือก "ผ่าน"`;
     if (failed && at === -1 && !findings.includes('count')) return 'ลงผลว่าไม่พบเชื้อ แต่เลือก "ตกเกณฑ์"';
@@ -88,8 +93,8 @@
   function reachesLimit(value, max) {
     const n = countValue(value);
     if (Number.isNaN(n)) return cultureFinding(value) !== 'none';
-    const sign = String(value).trim()[0];
-    if (sign === '>' || sign === '≥') return true;
+    const sign = (String(value).trim().match(/^(<=|>=|[<>≤≥])/) || [''])[0];
+    if (['>', '≥', '>='].includes(sign)) return true;
     return sign === '<' ? n > max : n >= max;
   }
 

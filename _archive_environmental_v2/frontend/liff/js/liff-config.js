@@ -108,7 +108,7 @@ const LIFF_RESULT_SCHEMAS = {
     { key: 'bacteria_count', label: 'E. COLI',        type: 'negative' },
     { key: 'fungus_count',   label: 'P. AERUGINOSA',  type: 'negative' }
   ],
-  DRG_07: [{ key: 'bacteria_count', label: 'ผลเพาะเชื้อ 72 ชม.', type: 'growth' }],
+  DRG_07: [{ key: 'bacteria_count', label: 'ผลเพาะเชื้อ 72 ชม.', type: 'culture', placeholder: 'No growth หรือพิมพ์ชื่อเชื้อ' }],
   DRG_08: [{ key: 'bacteria_count', label: 'ผล 72 ชม. (Growth/No growth)', type: 'growth' }]
 };
 

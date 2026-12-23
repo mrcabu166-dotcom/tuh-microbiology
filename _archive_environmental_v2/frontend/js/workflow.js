@@ -3054,7 +3054,7 @@ const GRID_SCHEMAS = {
   },
   DRG_07: {
     subjects: [{ key: 'location_name', label: 'ยาเตรียม', width: '' }],
-    results: [{ key: 'bacteria_count', label: 'ผล 72 ชม. (Growth/No growth)', type: 'growth', width: 'w-56' }]
+    results: [{ key: 'bacteria_count', label: 'ผล 72 ชม. (No growth หรือชื่อเชื้อ)', type: 'culture', width: 'w-72', placeholder: 'No growth หรือพิมพ์ชื่อเชื้อ' }]
   },
   DRG_08: {
     subjects: [{ key: 'location_name', label: 'ชนิดยา', width: '' }],
