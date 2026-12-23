@@ -376,8 +376,8 @@ function renderGridBody() {
   // ---- โหมดดูอย่างเดียว: แสดงผลที่ห้องแล็บลงไว้ ไม่มีช่องให้แก้ ----
   if (!Admin.isAdmin) {
     $a('grid-tbody').innerHTML = items.map((it, i) => {
-      const fail = String(it.item_result) === 'fail';
-      const pending = String(it.item_result) === 'pending';
+      const fail = window.itemVerdict(it) === 'fail';
+      const pending = window.itemVerdict(it) === 'pending';
       return `<tr class="hover:bg-slate-50">
         <td class="px-3 py-2.5 text-center text-xs font-bold text-slate-400 border-b border-slate-100">${it.item_no || i + 1}</td>
         ${roCell(it.location_name)}
@@ -470,8 +470,11 @@ function fillAllPass() {
     const cells = Admin.schema.map(f => [f, tr.querySelector(`.grid-cell[data-field="${f.key}"]`)]).filter(c => c[1]);
     const hasPositive = cells.some(([, el]) => ['found', 'count'].includes(window.cultureFinding(el.value)));
     if (!verdict || verdict.value || hasPositive) { skipped++; return; }
+    // กรอกค้างไว้บางช่อง = อีกช่องอาจยังไม่ได้อ่านผล ห้ามเติมแทน
+    const blank = cells.filter(([, el]) => window.cultureFinding(el.value) === 'blank').length;
+    if (blank && blank < cells.length) { skipped++; return; }
     cells.forEach(([f, el]) => {
-      if (window.cultureFinding(el.value) !== 'blank') return;
+      if (!blank) return;
       if (el.tagName === 'SELECT') el.selectedIndex = 1;
       else el.value = f.type === 'culture' ? 'No growth after 3 day' : '0';
     });
@@ -479,7 +482,7 @@ function fillAllPass() {
     filled++;
   });
   Swal.fire({ icon: filled ? 'success' : 'info', title: `เติมค่าปกติ ${filled} แถว`,
-    text: skipped ? `ข้าม ${skipped} แถวที่ลงผลไว้แล้วหรือพบเชื้อ` : 'แก้เฉพาะแถวที่ผิดปกติ แล้วกดบันทึกผล',
+    text: skipped ? `ข้าม ${skipped} แถวที่ลงผลไว้แล้ว กรอกค้างไว้ หรือพบเชื้อ` : 'แก้เฉพาะแถวที่ผิดปกติ แล้วกดบันทึกผล',
     timer: 1800, showConfirmButton: false });
 }
 
@@ -554,19 +557,7 @@ async function saveResults() {
   // ใบรายงานจึงพิมพ์ตัวเลขที่เกินเกณฑ์คู่กับคำว่าผ่าน ซึ่งขัดกันเอง
   // ไม่เปลี่ยนคำตัดสินให้อัตโนมัติ เพราะเป็นดุลพินิจของนักเทคนิคการแพทย์
   // ----------------------------------------------------------------------------
-  const limits = (window.LIFF_RESULT_LIMITS || {})[Admin.active.service_code] || {};
-  const overLimit = [];
-  items.forEach(it => {
-    if (it.item_result !== 'pass') return;
-    Object.keys(limits).forEach(k => {
-      const lim = limits[k];
-      const n = window.countValue(it[k]);
-      // อ่านเป็นตัวเลขไม่ออกก็ต้องถาม ไม่ปล่อยผ่านเงียบ ๆ
-      if (Number.isNaN(n) || n >= lim.max) {
-        overLimit.push(`แถวที่ ${it.item_no}: ${lim.label} = ${esc(it[k])} ${lim.unit} (เกณฑ์ &lt; ${lim.max})`);
-      }
-    });
-  });
+  const overLimit = window.overLimit(items, Admin.active.service_code).map(esc);
 
   if (overLimit.length) {
     const go = await Swal.fire({
@@ -604,6 +595,21 @@ async function saveResults() {
 
   // 4.1 อัปเดตรายการย่อยทีละรายการ โดยจับคู่ด้วย item_no
   //     (ห้าม delete+insert เพราะจะทำให้เกิดรายการซ้ำถ้าบันทึกหลายรอบ)
+  //
+  // ก่อนเขียน ต้องแน่ใจว่าตัวอย่างในฐานข้อมูลยังตรงกับบนจอ
+  // ถ้ามีคนเพิ่มหรือลบตัวอย่างหลังเปิดใบ ใบจะถูกปิดทั้งที่มีตัวอย่างไม่มีผล
+  const now = await window.supabaseClient.from('report_items').select('id, item_no').eq('report_id', Admin.active.id);
+  const nums = (now.data || []).map(r => Number(r.item_no)).sort((a, b) => a - b).join();
+  if (now.error || nums !== items.map(it => Number(it.item_no)).sort((a, b) => a - b).join()) {
+    return Swal.fire({
+      icon: 'error',
+      title: 'ยังไม่ได้บันทึกผล',
+      text: now.error ? 'อ่านรายการตัวอย่างไม่สำเร็จ: ' + now.error.message
+        : 'รายการตัวอย่างในฐานข้อมูลเปลี่ยนไปจากที่เปิดไว้ กรุณาจดค่าที่คีย์ แล้วเปิดใบนี้ใหม่',
+      confirmButtonColor: '#6c5070'
+    });
+  }
+
   const failed = [];
   for (const it of items) {
     const { item_no, ...values } = it;

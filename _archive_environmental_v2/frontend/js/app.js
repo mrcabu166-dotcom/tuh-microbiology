@@ -301,7 +301,7 @@ function renderSearchResults(results, term) {
   resultsContainer.innerHTML = `
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       ${results.map(rep => {
-        const isPass = ['pass', 'normal', 'no_growth'].includes(rep.overall_result?.toLowerCase());
+        const isPass = window.reportVerdict(rep) === 'pass';
         return `
           <div class="k-card p-5 rounded-3xl flex flex-col justify-between hover:border-[#6c5070]/30 transition">
             <div>
@@ -369,8 +369,11 @@ async function previewReportModal(reportId) {
   }
 
   const srvCode = rep.service_code || '';
-  const isPending = rep.status === 'pending' || rep.overall_result === 'pending';
-  const isPass = !isPending && (['pass', 'normal', 'no_growth', 'ไม่พบเชื้อ', 'tested', 'completed'].includes(rep.overall_result?.toLowerCase()) || rep.status === 'tested' || rep.status === 'completed');
+  const verdict = window.reportVerdict(rep);
+  const isPending = verdict === 'waiting' || verdict === 'incomplete';
+  const isPass = verdict === 'pass';
+  const rowText = (it, v, none) => (isPending || window.itemVerdict(it) === 'pending') ? 'รอตรวจ'
+    : (window.cultureFinding(v) === 'none' ? none : window.cultureText(v));
 
   const isDrugBioburden = (srvCode === 'DRG_08') || (rep.service_name && rep.service_name.includes('ปนเปื้อน'));
   const isDrugSterility = !isDrugBioburden && ((srvCode === 'DRG_07') || (rep.service_name && (rep.service_name.includes('Drug') || rep.service_name.includes('ยา') || rep.service_name.includes('ปลอดเชื้อ'))));
@@ -394,10 +397,8 @@ async function previewReportModal(reportId) {
     `;
     itemsHtml = items.map((it, idx) => {
       const drugName = it.drug_name || it.prepared_medicine || it.location_name || it.sample_description || (rep.prepared_medicine || `ตัวอย่างที่ ${idx + 1}`);
-      const rawRes = String(it.culture_result || it.bacteria_count || 'No growth').trim();
-      const isContam = ['growth', 'fail', 'contaminated', 'พบเชื้อ'].includes(rawRes.toLowerCase());
-      const resText = isPending ? 'รอตรวจ' : (isContam ? 'Growth' : 'No growth');
-      const itPass = !isPending && !isContam;
+      const resText = rowText(it, it.culture_result || it.bacteria_count, 'No growth');
+      const itPass = window.itemVerdict(it) === 'pass';
       return `
         <tr class="border-b border-slate-100 text-xs">
           <td class="p-2 text-center text-slate-500 font-bold">${idx + 1}</td>
@@ -424,10 +425,8 @@ async function previewReportModal(reportId) {
     `;
     itemsHtml = items.map((it, idx) => {
       const drugName = it.drug_name || it.location_name || it.sample_description || `รายการยาที่ ${idx + 1}`;
-      const rawRes = String(it.culture_result || it.bacteria_count || 'No growth').trim();
-      const isContam = ['growth', 'fail', 'contaminated', 'พบเชื้อ'].includes(rawRes.toLowerCase());
-      const resText = isPending ? 'รอตรวจ' : (isContam ? 'Growth' : 'No growth');
-      const itPass = !isPending && !isContam;
+      const resText = rowText(it, it.culture_result || it.bacteria_count, 'No growth');
+      const itPass = window.itemVerdict(it) === 'pass';
       return `
         <tr class="border-b border-slate-100 text-xs">
           <td class="p-2 text-center text-slate-500 font-bold">${idx + 1}</td>
@@ -450,8 +449,8 @@ async function previewReportModal(reportId) {
     `;
     itemsHtml = items.map((it, idx) => {
       const foodName = it.food_name || it.location_name || it.sample_description || `อาหารที่ ${idx + 1}`;
-      const ecoli = isPending ? '-' : (it.ecoli_result || 'ไม่พบเชื้อ');
-      const pa = isPending ? '-' : (it.paeruginosa_result || 'ไม่พบเชื้อ');
+      const ecoli = isPending ? '-' : rowText(it, it.bacteria_count, 'ไม่พบเชื้อ');
+      const pa = isPending ? '-' : rowText(it, it.fungus_count, 'ไม่พบเชื้อ');
       return `
         <tr class="border-b border-slate-100 text-xs">
           <td class="p-2 text-center text-slate-500 font-bold">${idx + 1}</td>
@@ -459,8 +458,8 @@ async function previewReportModal(reportId) {
           <td class="p-2 text-center font-bold ${ecoli === 'ไม่พบเชื้อ' ? 'text-emerald-700' : (ecoli === '-' ? 'text-slate-400' : 'text-rose-700')}">${escapeHtml(ecoli)}</td>
           <td class="p-2 text-center font-bold ${pa === 'ไม่พบเชื้อ' ? 'text-emerald-700' : (pa === '-' ? 'text-slate-400' : 'text-rose-700')}">${escapeHtml(pa)}</td>
           <td class="p-2 text-center">
-            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
-              ${isPending ? 'รอตรวจ' : 'ตรวจแล้ว'}
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-amber-100 text-amber-800' : (window.itemVerdict(it) === 'fail' ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800')}">
+              ${isPending ? 'รอตรวจ' : (window.itemVerdict(it) === 'fail' ? 'ไม่ผ่าน' : 'ตรวจแล้ว')}
             </span>
           </td>
         </tr>
@@ -480,15 +479,15 @@ async function previewReportModal(reportId) {
       const loc = it.location_name || it.sample_description || it.ward_name || `จุดตรวจที่ ${idx + 1}`;
       // อ่านจาก bacteria_count ซึ่งเป็นที่เก็บจริง (ดูคำอธิบายใน report_view.html)
       const cultureRaw = String(it.culture_result || it.bacteria_count || '').trim();
-      const culture = isPending ? 'รอตรวจ' : ((cultureRaw && cultureRaw !== '-') ? cultureRaw : 'No growth after 3 day');
+      const culture = isPending ? 'รอตรวจ' : window.cultureText(cultureRaw);
       return `
         <tr class="border-b border-slate-100 text-xs">
           <td class="p-2 text-center text-slate-500 font-bold">${idx + 1}</td>
           <td class="p-2 font-medium text-slate-800">${escapeHtml(loc)}</td>
-          <td class="p-2 text-center font-mono font-bold ${isPending ? 'text-amber-700' : 'text-emerald-700'}">${escapeHtml(culture)}</td>
+          <td class="p-2 text-center font-mono font-bold ${isPending ? 'text-amber-700' : (window.itemVerdict(it) === 'fail' ? 'text-rose-700' : 'text-emerald-700')}">${escapeHtml(culture)}</td>
           <td class="p-2 text-center">
-            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
-              ${isPending ? 'รอตรวจ' : 'ตรวจแล้ว'}
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-amber-100 text-amber-800' : (window.itemVerdict(it) === 'fail' ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800')}">
+              ${isPending ? 'รอตรวจ' : (window.itemVerdict(it) === 'fail' ? 'ไม่ผ่าน' : 'ตรวจแล้ว')}
             </span>
           </td>
         </tr>
@@ -510,11 +509,11 @@ async function previewReportModal(reportId) {
       <tr class="border-b border-slate-100 text-xs">
         <td class="p-2 text-center text-slate-500 font-bold">${idx + 1}</td>
         <td class="p-2 font-medium text-slate-800">${escapeHtml(it.location_name || it.sample_description || `จุดที่ ${idx + 1}`)}</td>
-        <td class="p-2 text-center font-mono">${escapeHtml(isPending ? '-' : (it.bacteria_count ?? '0'))}</td>
-        <td class="p-2 text-center font-mono">${escapeHtml(isPending ? '-' : (it.fungus_count ?? '0'))}</td>
+        <td class="p-2 text-center font-mono">${escapeHtml(isPending ? '-' : (it.bacteria_count ?? '-'))}</td>
+        <td class="p-2 text-center font-mono">${escapeHtml(isPending ? '-' : (it.fungus_count ?? '-'))}</td>
         <td class="p-2 text-center">
-          <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-amber-100 text-amber-800' : (isPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
-            ${isPending ? 'รอตรวจ' : (isPass ? 'Pass' : 'Fail')}
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isPending ? 'bg-amber-100 text-amber-800' : (window.itemVerdict(it) === 'pass' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
+            ${isPending ? 'รอตรวจ' : (window.itemVerdict(it) === 'pass' ? 'Pass' : 'Fail')}
           </span>
         </td>
       </tr>
@@ -536,7 +535,7 @@ async function previewReportModal(reportId) {
           <div><span class="text-slate-500 block text-[11px]">วันที่ส่งตรวจ:</span> <strong class="text-slate-800 font-mono">${escapeHtml(rep.sampling_date || '-')}</strong></div>
           <div><span class="text-slate-500 block text-[11px]">สถานะภาพรวม:</span> 
             <strong class="${isPending ? 'text-amber-700' : (isPass ? 'text-emerald-700' : 'text-rose-700')}">
-              ${isPending ? '⏳ รอผลการตรวจวิเคราะห์' : (isPass ? '✅ ผ่านเกณฑ์มาตรฐาน' : '⚠️ ไม่ผ่านเกณฑ์')}
+              ${verdict === 'incomplete' ? '⚠️ ผลยังไม่ครบ — รอห้องปฏิบัติการตรวจสอบ' : isPending ? '⏳ รอผลการตรวจวิเคราะห์' : (isPass ? '✅ ผ่านเกณฑ์มาตรฐาน' : '⚠️ ไม่ผ่านเกณฑ์')}
             </strong>
           </div>
         </div>

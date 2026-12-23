@@ -227,8 +227,9 @@
 
   <!-- JS Dependencies -->
   <script src="js/supabase-config.js"></script>
-  <script src="js/auth.js?v=20261223b"></script>
-  <script src="js/db.js?v=20261223b"></script>
+  <script src="js/auth.js?v=20261223c"></script>
+  <script src="js/db.js?v=20261223c"></script>
+  <script src="js/culture-result.js?v=20261223c"></script>
   <script>
     document.addEventListener('DOMContentLoaded', async () => {
       // ==========================================================================
@@ -407,7 +408,20 @@
       document.getElementById('view-reporter-name').textContent = (rep.reporter_name && rep.reporter_name !== '-') ? rep.reporter_name : 'ทนพ.มานพ นันตาบุตร';
       document.getElementById('view-approver-name').textContent = (rep.approver_name && rep.approver_name !== '-' && !rep.approver_name.includes('นริศรา') && !rep.approver_name.includes('มังกรแก้ว')) ? rep.approver_name : 'ทนพญ.ปราญชลี หรั่งอ่อน';
       
-      if (isDrugBioburden) {
+      // สถานะ completed แปลว่าตรวจเสร็จ ไม่ได้แปลว่าผ่าน ผลสรุปจึงคิดจากผลรายตัวอย่าง
+      const verdict = window.reportVerdict(rep);
+      const isPending = verdict === 'waiting';
+      const isPass = verdict === 'pass';
+
+      // ข้อความสำเร็จรูปด้านล่างบอกว่าเป็นไปตามเกณฑ์ จึงใช้ได้เฉพาะใบที่ผ่านจริง
+      if (!isPass) {
+        const claimsPass = /เป็นไปตามเกณฑ์|อยู่ในเกณฑ์|ปลอดเชื้อตามเกณฑ์/.test(rep.remarks || '');
+        document.getElementById('view-remarks').textContent = (!claimsPass && rep.remarks) || ({
+          waiting: 'อยู่ระหว่างการตรวจวิเคราะห์',
+          fail: 'พบรายการที่ไม่ผ่านเกณฑ์ โปรดดูผลรายตัวอย่างในตาราง',
+          incomplete: 'ผลในใบนี้ยังไม่ครบ โปรดติดต่องานจุลชีววิทยาก่อนนำผลไปใช้'
+        })[verdict];
+      } else if (isDrugBioburden) {
         document.getElementById('view-remarks').innerHTML = `
           <div>ผลการตรวจวิเคราะห์การปนเปื้อนเชื้อจุลินทรีย์ในยาเตรียม เป็นไปตามเกณฑ์มาตรฐานความปลอดภัยทางเภสัชกรรม (ไม่พบเชื้อ)</div>
         `;
@@ -430,12 +444,13 @@
         document.getElementById('view-remarks').textContent = rep.remarks || 'ผลการตรวจวิเคราะห์เป็นไปตามเกณฑ์มาตรฐานทางห้องปฏิบัติการ (คุณภาพอากาศอยู่ในเกณฑ์มาตรฐานความสะอาด)';
       }
 
-      const isPending = rep.status === 'pending' || rep.overall_result === 'pending';
-      const isPass = !isPending && (['pass', 'normal', 'no_growth', 'ไม่พบเชื้อ', 'tested', 'completed'].includes(rep.overall_result?.toLowerCase()) || rep.status === 'tested' || rep.status === 'completed');
       const resultEl = document.getElementById('view-overall-result');
       
       if (isPending) {
         resultEl.textContent = '⏳ รอตรวจ / อยู่ระหว่างวิเคราะห์ (Pending)';
+        resultEl.className = 'font-bold px-2.5 py-1 rounded text-[11px] bg-amber-100 text-amber-800 border border-amber-200';
+      } else if (verdict === 'incomplete') {
+        resultEl.textContent = '⚠️ ผลยังไม่ครบ — รอห้องปฏิบัติการตรวจสอบ';
         resultEl.className = 'font-bold px-2.5 py-1 rounded text-[11px] bg-amber-100 text-amber-800 border border-amber-200';
       } else {
         if (isDrugBioburden) {
@@ -543,14 +558,12 @@
         } else {
           tbody.innerHTML = items.map((it, idx) => {
             const drugName = it.drug_name || it.prepared_medicine || it.location_name || it.sample_description || (rep.prepared_medicine || `ตัวอย่างที่ ${idx + 1}`);
-            const rawRes = String(it.culture_result || it.bacteria_count || it.tamc || 'No growth').trim();
-            const isContam = ['growth', 'fail', 'contaminated', 'พบเชื้อ', 'positive', 'ตกเกณฑ์'].includes(rawRes.toLowerCase());
-            // ใบที่ยังรอตรวจ ห้ามขึ้น No growth เอง
-            const cultureResult = (isPending || !it.item_result || String(it.item_result).toLowerCase() === 'pending')
-              ? '⏳ รอตรวจ'
-              : (isContam ? 'Growth' : 'No growth');
-            const itPass = !isContam;
-            const itWaiting = isPending || !it.item_result || String(it.item_result).toLowerCase() === 'pending';
+            // แสดงตามที่ลงผลจริง เดิมเทียบแค่คำว่า Growth ตรงตัว ใบที่ลงเป็นชื่อเชื้อจึงกลายเป็น No growth
+            const raw = it.culture_result || it.bacteria_count || it.tamc;
+            const cultureResult = (isPending || window.itemVerdict(it) === 'pending') ? '⏳ รอตรวจ'
+              : (window.cultureFinding(raw) === 'none' ? 'No growth' : window.cultureText(raw));
+            const itPass = window.itemVerdict(it) === 'pass';
+            const itWaiting = isPending || window.itemVerdict(it) === 'pending';
             const rawNotes = String(it.notes !== undefined && it.notes !== null ? it.notes : (it.remarks || '-')).trim();
             let notes = rawNotes;
             if (rawNotes.endsWith('.0')) {
@@ -620,14 +633,12 @@
         } else {
           tbody.innerHTML = items.map((it, idx) => {
             const drugName = it.drug_name || it.location_name || it.sample_description || `รายการยาที่ ${idx + 1}`;
-            const rawRes = String(it.culture_result || it.bacteria_count || 'No growth').trim();
-            const isContam = ['growth', 'fail', 'contaminated', 'พบเชื้อ', 'positive', 'ตกเกณฑ์'].includes(rawRes.toLowerCase());
-            // ใบที่ยังรอตรวจ ห้ามขึ้น No growth เอง
-            const cultureResult = (isPending || !it.item_result || String(it.item_result).toLowerCase() === 'pending')
-              ? '⏳ รอตรวจ'
-              : (isContam ? 'Growth' : 'No growth');
-            const itPass = !isContam;
-            const itWaiting = isPending || !it.item_result || String(it.item_result).toLowerCase() === 'pending';
+            // แสดงตามที่ลงผลจริง เดิมเทียบแค่คำว่า Growth ตรงตัว ใบที่ลงเป็นชื่อเชื้อจึงกลายเป็น No growth
+            const raw = it.culture_result || it.bacteria_count;
+            const cultureResult = (isPending || window.itemVerdict(it) === 'pending') ? '⏳ รอตรวจ'
+              : (window.cultureFinding(raw) === 'none' ? 'No growth' : window.cultureText(raw));
+            const itPass = window.itemVerdict(it) === 'pass';
+            const itWaiting = isPending || window.itemVerdict(it) === 'pending';
             const rawNotes = String(it.notes !== undefined && it.notes !== null ? it.notes : (it.remarks || '-')).trim();
             let notes = rawNotes;
             if (rawNotes.endsWith('.0')) {
@@ -674,11 +685,14 @@
           tbody.innerHTML = items.map((it, idx) => {
             const foodName = it.food_name || it.location_name || it.sample_description || `ตัวอย่างอาหารที่ ${idx + 1}`;
             const samplingDate = rep.sampling_date || rep.formatted_date || '-';
-            const ecoliResult = isPending ? '⏳ รอตรวจ' : (it.ecoli_result || (it.culture_result && it.culture_result !== '-' ? it.culture_result : (isPass ? 'ไม่พบเชื้อ' : '-')));
-            const paResult = isPending ? '⏳ รอตรวจ' : (it.paeruginosa_result || (isPass ? 'ไม่พบเชื้อ' : '-'));
-            const itPass = ['pass', 'normal', 'no_growth', 'ไม่พบเชื้อ'].includes(it.item_result?.toLowerCase()) || (ecoliResult === 'ไม่พบเชื้อ' && paResult === 'ไม่พบเชื้อ');
-            const itWaiting = isPending || !it.item_result || String(it.item_result).toLowerCase() === 'pending';
-            const isRowTested = isPass || it.item_result === 'tested' || it.item_result === 'pass';
+            // E.coli เก็บใน bacteria_count และ P.aeruginosa เก็บใน fungus_count (ตรงกับหน้าลงผล)
+            const foodText = (v) => isPending ? '⏳ รอตรวจ'
+              : (window.cultureFinding(v) === 'none' ? 'ไม่พบเชื้อ' : window.cultureText(v));
+            const ecoliResult = foodText(it.bacteria_count);
+            const paResult = foodText(it.fungus_count);
+            const itFail = window.itemVerdict(it) === 'fail';
+            const itWaiting = isPending || window.itemVerdict(it) === 'pending';
+            const isRowTested = !itWaiting;
 
             return `
               <tr class="hover:bg-slate-50 border-b border-slate-200 text-xs align-top">
@@ -688,8 +702,8 @@
                 <td class="border border-slate-300 p-2.5 text-center font-bold ${ecoliResult === 'ไม่พบเชื้อ' ? 'text-emerald-700 bg-emerald-50/20' : (ecoliResult === '-' ? 'text-slate-400' : 'text-rose-700 bg-rose-50/20')}">${escapeHtml(ecoliResult)}</td>
                 <td class="border border-slate-300 p-2.5 text-center font-bold ${paResult === 'ไม่พบเชื้อ' ? 'text-emerald-700 bg-emerald-50/20' : (paResult === '-' ? 'text-slate-400' : 'text-rose-700 bg-rose-50/20')}">${escapeHtml(paResult)}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
-                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${isRowTested ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
-                    ${isRowTested ? 'ตรวจแล้ว' : 'รอตรวจ'}
+                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${!isRowTested ? 'bg-amber-100 text-amber-800' : (itFail ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800')}">
+                    ${!isRowTested ? 'รอตรวจ' : (itFail ? 'พบเชื้อ' : 'ตรวจแล้ว')}
                   </span>
                 </td>
                 <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${escapeHtml(it.notes || it.remarks || '-')}</td>
@@ -748,10 +762,10 @@
             // เดิมอ่านแต่ culture_result จึงได้ undefined แล้วตกไปใช้ค่าตายตัว "No growth after 3 day"
             // ทำให้ใบรายงานแสดงว่าไม่พบเชื้อ ทั้งที่ผลจริงเป็นชื่อเชื้อที่เพาะขึ้น
             const cultureRaw = String(it.culture_result || it.bacteria_count || '').trim();
-            const culture = isPending ? '⏳ รอตรวจ' : ((cultureRaw && cultureRaw !== '-') ? cultureRaw : 'No growth after 3 day');
-            const itPass = ['pass', 'normal', 'no_growth', 'no growth after 3 day', 'ไม่พบเชื้อ'].includes(culture.toLowerCase()) || it.item_result === 'pass';
-            const itWaiting = isPending || !it.item_result || String(it.item_result).toLowerCase() === 'pending';
-            const isRowTested = !itWaiting && (isPass || it.item_result === 'tested' || it.item_result === 'pass');
+            const culture = isPending ? '⏳ รอตรวจ' : window.cultureText(cultureRaw);
+            const itFail = window.itemVerdict(it) === 'fail';
+            const itWaiting = isPending || window.itemVerdict(it) === 'pending';
+            const isRowTested = !itWaiting;
             const notes = it.notes || it.remarks || (itWaiting ? 'รอผลตรวจ' : '');
 
             return `
@@ -762,8 +776,8 @@
                 <td class="border border-slate-300 p-2.5 text-center font-mono font-medium text-slate-800">${escapeHtml(culture)}</td>
                 <td class="border border-slate-300 p-2.5 text-center text-slate-500">${escapeHtml(notes)}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
-                  <span class="inline-block px-3 py-0.5 rounded-full text-[11px] font-bold ${isRowTested ? 'bg-[#d4edda] text-[#155724]' : 'bg-amber-100 text-amber-800'}">
-                    ${isRowTested ? 'ตรวจแล้ว' : 'รอตรวจ'}
+                  <span class="inline-block px-3 py-0.5 rounded-full text-[11px] font-bold ${!isRowTested ? 'bg-amber-100 text-amber-800' : (itFail ? 'bg-rose-100 text-rose-800' : 'bg-[#d4edda] text-[#155724]')}">
+                    ${!isRowTested ? 'รอตรวจ' : (itFail ? 'ไม่ผ่าน' : 'ตรวจแล้ว')}
                   </span>
                 </td>
               </tr>
@@ -794,8 +808,8 @@
           tbody.innerHTML = items.map((it, idx) => {
             const bloodBag = it.blood_bag_no || it.location_name || `ถุงเลือดที่ ${idx + 1}`;
             const prodType = it.product_type || it.sample_description || 'PRC';
-            const itPass = ['pass', 'normal', 'no_growth'].includes(it.item_result?.toLowerCase());
-            const itWaiting = isPending || !it.item_result || String(it.item_result).toLowerCase() === 'pending';
+            const itPass = window.itemVerdict(it) === 'pass';
+            const itWaiting = isPending || window.itemVerdict(it) === 'pending';
             const isSterile = itWaiting ? '-' : (itPass ? '✅ ปลอดเชื้อ' : '-');
             const isContam = itWaiting ? '-' : (!itPass ? '⚠️ พบเชื้อ' : '-');
 
@@ -813,7 +827,7 @@
                     ${itWaiting ? 'รอตรวจ' : (itPass ? 'ผ่าน' : 'ไม่ผ่าน')}
                   </span>
                 </td>
-                <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${escapeHtml(it.notes || it.remarks || (itWaiting ? 'รอผลตรวจ' : 'ปกติ'))}</td>
+                <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${escapeHtml(it.notes || it.remarks || (itWaiting ? 'รอผลตรวจ' : (itPass ? 'ปกติ' : '-')))}</td>
               </tr>
             `;
           }).join('');
@@ -847,10 +861,10 @@
             const ward = it.ward_name || (it.raw_data && it.raw_data.ward_name)
                       || rep.ward_room || rep.department || '-';
             const loc = it.location_name || it.sample_description || ('จุดตรวจที่ ' + (idx + 1));
-            const itWaiting = isPending || !it.item_result || String(it.item_result).toLowerCase() === 'pending';
-            const bacCount = itWaiting ? '⏳ รอตรวจ' : ((it.bacteria_count !== undefined && it.bacteria_count !== '-' && it.bacteria_count !== '') ? it.bacteria_count : '0');
-            const fungCount = itWaiting ? '⏳ รอตรวจ' : ((it.fungus_count !== undefined && it.fungus_count !== '-' && it.fungus_count !== '') ? it.fungus_count : '0');
-            const itPass = ['pass', 'normal', 'no_growth'].includes(it.item_result?.toLowerCase());
+            const itWaiting = isPending || window.itemVerdict(it) === 'pending';
+            const bacCount = itWaiting ? '⏳ รอตรวจ' : (String(it.bacteria_count ?? '').trim() || '-');
+            const fungCount = itWaiting ? '⏳ รอตรวจ' : (String(it.fungus_count ?? '').trim() || '-');
+            const itPass = window.itemVerdict(it) === 'pass';
 
             return `
               <tr class="hover:bg-slate-50 border-b border-slate-200 text-xs align-top">
@@ -866,7 +880,7 @@
                     ${itWaiting ? 'รอตรวจ' : (itPass ? 'ผ่าน' : 'ไม่ผ่าน')}
                   </span>
                 </td>
-                <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${escapeHtml(it.notes || it.remarks || (itWaiting ? 'รอผลตรวจ' : 'ปกติ'))}</td>
+                <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${escapeHtml(it.notes || it.remarks || (itWaiting ? 'รอผลตรวจ' : (itPass ? 'ปกติ' : '-')))}</td>
               </tr>
             `;
           }).join('');

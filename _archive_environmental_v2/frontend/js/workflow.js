@@ -2449,8 +2449,15 @@ function renderReportsArchiveTable(reports) {
       const foodName = r.ward_room || (r.report_items && r.report_items[0] && (r.report_items[0].food_name || r.report_items[0].location_name)) || r.sample_description || 'อาหารปั่น ธรรมดา';
       
       const firstItem = (r.report_items && r.report_items[0]) || {};
-      const ecoli = firstItem.ecoli_result || (isTested ? 'ไม่พบเชื้อ' : '-');
-      const paeruginosa = firstItem.paeruginosa_result || (isTested ? 'ไม่พบเชื้อ' : '-');
+      // หนึ่งใบมีได้หลายตัวอย่าง ถ้ามีตัวอย่างใดพบเชื้อต้องแสดงว่าพบเชื้อ
+      const foodResult = (key) => {
+        const values = isTested ? (r.report_items || []).map(i => i[key]) : [];
+        const hit = values.find(v => ['found', 'count'].includes(window.cultureFinding(v)));
+        if (hit !== undefined) return window.cultureText(hit);
+        return values.length && values.every(v => window.cultureFinding(v) === 'none') ? 'ไม่พบเชื้อ' : '-';
+      };
+      const ecoli = foodResult('bacteria_count');
+      const paeruginosa = foodResult('fungus_count');
       const notes = r.remarks || firstItem.notes || '-';
 
       return `
@@ -3084,7 +3091,10 @@ function buildGridField(field, value) {
     + ' class="grid-input w-full px-2.5 py-1.5 border border-emerald-300 rounded-lg font-mono text-center font-bold text-emerald-950 text-xs">';
 }
 
+let gridLoadSeq = 0;
 async function loadSubmissionIntoAdminGrid(reportId) {
+  // สลับใบเร็ว ๆ คำตอบของใบก่อนอาจมาทีหลัง ต้องทิ้ง ไม่งั้นลงผลผิดใบ
+  const seq = ++gridLoadSeq;
   const tbody = document.getElementById('admin-grid-tbody');
   const thead = document.getElementById('admin-grid-thead');
   const metaEl = document.getElementById('grid-active-meta');
@@ -3098,11 +3108,12 @@ async function loadSubmissionIntoAdminGrid(reportId) {
 
   if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="p-6 text-center text-slate-400 text-xs">กำลังโหลด...</td></tr>';
 
+  activeSubmissionData = null;
   const res = await window.ReportDB.getReportById(reportId);
+  if (seq !== gridLoadSeq) return;
   const report = res?.data || (res && res.submission_no ? res : null);
 
   if (!report) {
-    activeSubmissionData = null;
     if (metaEl) metaEl.innerHTML = '';
     const msg = (res && res.error && res.error.message) || 'ไม่พบใบรายงาน';
     if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="p-6 text-center text-rose-600 text-xs">โหลดใบส่งตรวจไม่สำเร็จ: ' + escapeAttr(msg) + '</td></tr>';
@@ -3165,7 +3176,7 @@ async function loadSubmissionIntoAdminGrid(reportId) {
       + '<td class="p-2.5 text-center font-bold text-slate-500 bg-slate-50">' + escapeAttr(no) + '</td>';
 
     schema.subjects.forEach(c => {
-      const fallback = (c.key === 'ward_name') ? (report.ward_room || report.department || '') : '';
+      const fallback = (c.key === 'ward_name') ? ((item.raw_data && item.raw_data.ward_name) || report.ward_room || report.department || '') : '';
       const val = item[c.key] || fallback;
       row += '<td class="p-2.5"><input type="text" data-field="' + c.key + '" value="' + escapeAttr(val) + '"'
         + ' class="grid-input w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs"></td>';
@@ -3197,8 +3208,11 @@ function fastPassAllGridRows() {
     const results = Array.from(tr.querySelectorAll('[data-field="bacteria_count"], [data-field="fungus_count"]'));
     const hasPositive = results.some(el => ['found', 'count'].includes(window.cultureFinding(el.value)));
     if (!verdict || verdict.value || hasPositive) { skipped++; return; }
+    // กรอกค้างไว้บางช่อง = อีกช่องอาจยังไม่ได้อ่านผล ห้ามเติมแทน
+    const blank = results.filter(el => window.cultureFinding(el.value) === 'blank').length;
+    if (blank && blank < results.length) { skipped++; return; }
     results.forEach(el => {
-      if (window.cultureFinding(el.value) !== 'blank') return;
+      if (!blank) return;
       if (el.tagName === 'SELECT') el.selectedIndex = 1;
       else el.value = el.getAttribute('list') === 'culture-result-options' ? 'No growth after 3 day' : '0';
     });
@@ -3208,7 +3222,7 @@ function fastPassAllGridRows() {
   Swal.fire({
     icon: filled ? 'success' : 'info',
     title: `เติมผลผ่านเกณฑ์ ${filled} แถว`,
-    text: skipped ? `ข้าม ${skipped} แถวที่ลงผลไว้แล้วหรือพบเชื้อ` : '',
+    text: skipped ? `ข้าม ${skipped} แถวที่ลงผลไว้แล้ว กรอกค้างไว้ หรือพบเชื้อ` : '',
     timer: 1800, showConfirmButton: false
   });
 }
@@ -3245,7 +3259,8 @@ async function saveGridResults(reportId, items, header) {
       bacteria_count: String(it.bacteria_count),
       fungus_count: String(it.fungus_count),
       item_result: it.item_result,
-      remarks: it.notes || ''
+      remarks: it.notes || '',
+      ...(it.raw_data ? { raw_data: it.raw_data } : {})
     };
     const row = target(it);
     const { data, error } = row
@@ -3322,7 +3337,9 @@ async function handleAdminSaveResults() {
         bacteria_count: result('bacteria_count'),
         fungus_count: result('fungus_count'),
         item_result: res,
-        notes: field.remarks || ''
+        notes: field.remarks || '',
+        // หน่วยงานรายแถวไม่มีคอลัมน์ของตัวเอง เก็บใน raw_data ที่เดียวกับตอนส่งตรวจ
+        raw_data: field.ward_name === undefined ? undefined : { ...(saved.raw_data || {}), ward_name: ward }
       });
     });
 
@@ -3349,11 +3366,34 @@ async function handleAdminSaveResults() {
       return;
     }
 
+    const reportedDate = document.getElementById('grid-reported-date')?.value || todayISO();
+    if (reportedDate > todayISO()) {
+      Swal.fire({ icon: 'warning', title: 'วันที่รายงานผลเป็นวันในอนาคต', text: 'กรุณาแก้วันที่แล้วกดบันทึกอีกครั้ง', confirmButtonColor: '#6c5070' });
+      return;
+    }
+
+    const over = window.overLimit(updatedItems, activeSubmissionData.service_code);
+    if (over.length) {
+      const go = await Swal.fire({
+        icon: 'warning',
+        title: 'ค่าเกินเกณฑ์หรืออ่านไม่ออก แต่สรุปว่าผ่าน',
+        html: '<div class="text-xs text-left space-y-1">' + over.map(x => '<div>' + escapeAttr(x) + '</div>').join('')
+          + '<div class="pt-2 text-slate-500">ถ้ายืนยัน ใบรายงานจะพิมพ์ตัวเลขนี้คู่กับผลว่าผ่าน</div></div>',
+        showCancelButton: true,
+        confirmButtonText: 'ยืนยันตามที่คีย์',
+        cancelButtonText: 'กลับไปแก้',
+        confirmButtonColor: '#d97706',
+        cancelButtonColor: '#6c5070'
+      });
+      if (!go.isConfirmed) return;
+      Swal.fire({ title: 'กำลังบันทึกผลการตรวจ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    }
+
     const overallResult = hasFail ? 'fail' : 'pass';
     const updatePayload = {
       status: 'completed',
       overall_result: overallResult,
-      reported_date: todayISO(),
+      reported_date: reportedDate,
       reporter_name: document.getElementById('grid-reporter-name')?.value || 'ทนพ.มานพ นันตาบุตร',
       approver_name: document.getElementById('grid-approver-name')?.value || 'ทนพญ.ปราญชลี หรั่งอ่อน',
       remarks: document.getElementById('grid-remarks')?.value || (overallResult === 'pass' ? 'ผลการตรวจวิเคราะห์คุณภาพอากาศ (Settle Plate) เป็นไปตามเกณฑ์มาตรฐานความปลอดภัยทางชีวภาพ' : 'พบปริมาณเชื้อแบคทีเรียหรือเชื้อราเกินเกณฑ์มาตรฐาน แนะนำทำความสะอาดและตรวจสอบระบบระบายอากาศ')

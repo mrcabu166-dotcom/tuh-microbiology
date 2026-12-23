@@ -45,6 +45,7 @@ const LINE_EVENTS = ['booking'];
 
 const { UUID, getStaff, readRow, publicBaseUrl } = require('../_lib/supabase.js');
 const { SERVICES } = require('../line/services.js');
+const { reportVerdict } = require('../../frontend/js/culture-result.js');
 
 /** แจ้งได้เฉพาะรายการที่เพิ่งบันทึก กันการยิงซ้ำด้วยเลขรายการเก่า */
 const FRESH_MS = 15 * 60 * 1000;
@@ -82,8 +83,7 @@ function buildMessage(event, row) {
       ['สถานะ', '⏳ รอตรวจ'], ['ผู้ส่งผ่าน LINE', row.line_display_name]];
     link = '/liff/admin'; linkLabel = 'ลงผลตรวจ (เจ้าหน้าที่)';
   } else {
-    const fail = String(row.overall_result).toLowerCase() === 'fail'
-      || (row.report_items || []).some(i => String(i.item_result).toLowerCase() === 'fail');
+    const fail = reportVerdict(row) === 'fail';
     head = fail ? '⚠️ ผลตรวจออกแล้ว — พบเชื้อ / ตกเกณฑ์' : '✅ ผลตรวจออกแล้ว — ผ่านเกณฑ์'; title = row.submission_no;
     rows = [['บริการ', service], ['หน่วยงาน', row.department], ['สถานที่', row.ward_room],
       ['วันที่ออกผล', thaiDate(row.reported_date)], ['รายการที่ตรวจ', `${(row.report_items || []).length} รายการ`],
@@ -188,7 +188,7 @@ module.exports = async function handler(req, res) {
     }
     row = event === 'booking'
       ? await readRow('bookings', 'id', id, 'id,created_at,booking_date,service_code,service_name,department,sender_name,contact_number,sample_count,notes,status,line_display_name')
-      : await readRow('reports', 'id', id, 'id,created_at,updated_at,submission_no,service_code,service_name,department,ward_room,sampling_date,reported_date,reporter_name,overall_result,status,remarks,line_display_name,report_items(item_result)', staff && staff.token);
+      : await readRow('reports', 'id', id, 'id,created_at,updated_at,submission_no,service_code,service_name,department,ward_room,sampling_date,reported_date,reporter_name,overall_result,status,remarks,line_display_name,report_items(item_result,bacteria_count,fungus_count)', staff && staff.token);
   } catch (err) {
     console.error('[broadcast]', err);
     return res.status(502).json({ success: false, error: 'อ่านข้อมูลรายการไม่สำเร็จ' });
@@ -200,6 +200,11 @@ module.exports = async function handler(req, res) {
   const allowed = event === 'result' ? ['completed', 'tested'].includes(status)
     : fresh && (event === 'booking' ? status !== 'cancelled' : OPEN_STATUSES.includes(status));
   if (!allowed) return res.status(409).json({ success: false, error: 'รายการนี้ไม่อยู่ในสถานะที่ต้องแจ้งเตือน' });
+
+  // ผลไม่ครบต้องไม่แจ้งออกไป ไม่ว่าจะเป็นผ่านหรือไม่ผ่าน
+  if (event === 'result' && !['pass', 'fail'].includes(reportVerdict(row))) {
+    return res.status(409).json({ success: false, error: 'ผลในใบนี้ยังไม่ครบ จึงยังไม่แจ้งผล' });
+  }
 
   const key = event + ':' + id;
   for (const [k, at] of sentRecently) if (Date.now() - at > FRESH_MS) sentRecently.delete(k);

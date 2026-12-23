@@ -11,7 +11,6 @@ const DEPARTMENT_ACCOUNTS = {
   'occ': {
     username: 'occ',
     supabaseEmail: 'occ@tuh.lab',
-    validPasswords: ['8416', 'password_occ_8416'],
     department: 'งานอาชีวอนามัยและศูนย์บริการสุขภาพบุคลากร',
     serviceCode: 'AIR_01',
     serviceName: 'Air Sampling (สำหรับงานอาชีวอนามัย)',
@@ -25,7 +24,6 @@ const DEPARTMENT_ACCOUNTS = {
   'icn': {
     username: 'icn',
     supabaseEmail: 'icn@tuh.lab',
-    validPasswords: ['9341', 'password_icn_9341'],
     department: 'งานควบคุมโรคติดเชื้อ',
     serviceCode: 'WTS_03',
     serviceName: 'Water or Surface (สำหรับงานควบคุมโรคติดเชื้อ IC)',
@@ -39,7 +37,6 @@ const DEPARTMENT_ACCOUNTS = {
   'bloodbank': {
     username: 'bloodbank',
     supabaseEmail: 'bloodbank@tuh.lab',
-    validPasswords: ['9863', 'password_bloodbank_9863'],
     department: 'งานธนาคารเลือด',
     serviceCode: 'STR_02',
     serviceName: 'Sterility (สำหรับงานธนาคารเลือด)',
@@ -53,7 +50,6 @@ const DEPARTMENT_ACCOUNTS = {
   'compounding': {
     username: 'compounding',
     supabaseEmail: 'compounding@tuh.lab',
-    validPasswords: ['9907', 'password_compounding_9907'],
     department: 'งานผลิตยา',
     serviceCode: 'DRG_07',
     serviceName: 'Drug (สำหรับงานผลิตยา) ปลอดเชื้อ',
@@ -67,7 +63,6 @@ const DEPARTMENT_ACCOUNTS = {
   'pharma': {
     username: 'pharma',
     supabaseEmail: 'pharma@tuh.lab',
-    validPasswords: ['8418', 'password_pharma_8418'],
     department: 'ยาผลิตปราศจากเชื้อ',
     serviceCode: 'DRG_08',
     serviceName: 'Drug (สำหรับยาผลิตปราศจากเชื้อ) การปนเปื้อนเชื้อจุลินทรีย์',
@@ -81,7 +76,6 @@ const DEPARTMENT_ACCOUNTS = {
   'thamc': {
     username: 'THAMC',
     supabaseEmail: 'thamc@tuh.lab',
-    validPasswords: ['020780086', 'password_thamc_020780086', 'thamc', 'thamc123', '8416'],
     department: 'ศูนย์การแพทย์ธรรมศาสตร์ (THAMC)',
     serviceCode: 'WTM_05',
     serviceName: 'Water (สำหรับศูนย์การแพทย์ธรรมศาสตร์ THAMC)',
@@ -95,7 +89,6 @@ const DEPARTMENT_ACCOUNTS = {
   'or': {
     username: 'or',
     supabaseEmail: 'or@tuh.lab',
-    validPasswords: ['9395', 'password_or_9395'],
     department: 'ห้องผ่าตัด (OR)',
     serviceCode: 'WTO_04',
     serviceName: 'Water (สำหรับห้องผ่าตัด OR)',
@@ -109,7 +102,6 @@ const DEPARTMENT_ACCOUNTS = {
   'nutrition': {
     username: 'nutrition',
     supabaseEmail: 'nutrition@tuh.lab',
-    validPasswords: ['8406', 'password_nutrition_8406'],
     department: 'งานโภชนาการ',
     serviceCode: 'FOD_06',
     serviceName: 'Food (สำหรับงานโภชนาการ)',
@@ -123,7 +115,6 @@ const DEPARTMENT_ACCOUNTS = {
   'admin': {
     username: 'admin',
     supabaseEmail: 'admin@tuh.lab',
-    validPasswords: ['password123', 'admin123', 'admin', '8416'],
     department: 'งานจุลชีววิทยา (ส่วนกลาง)',
     serviceCode: '',
     serviceName: 'ผู้ดูแลระบบส่วนกลาง (ทุกบริการ)',
@@ -189,20 +180,11 @@ const AuthManager = {
       throw new Error('เชื่อมต่อฐานข้อมูลไม่ได้ กรุณาลองใหม่อีกครั้ง');
     }
 
-    // รหัสที่เจ้าหน้าที่พิมพ์เป็นเลขสั้น แต่ Supabase บังคับอย่างน้อย 6 ตัวอักษร
-    // จึงเทียบกับรายการที่รู้จัก แล้วส่งรหัสรูปแบบยาวไปตรวจจริงที่เซิร์ฟเวอร์
-    // รหัสของ Supabase คือตัวที่ขึ้นต้นด้วย password_ เสมอ (ตั้งไว้ตอนสร้างบัญชี)
-    // ห้ามใช้ "ตัวแรกที่ยาวเกิน 6" เพราะบางหน่วยงานมีรหัสสั้นที่ยาวเกิน 6 อยู่ด้วย
-    // เช่น THAMC ใช้ 020780086 (9 หลัก) ซึ่งไม่ใช่รหัสฝั่ง Supabase
-    const known = (acc.validPasswords || []).includes(cleanPwd);
-    const supabasePwd = known
-      ? ((acc.validPasswords.find(p => p.startsWith('password_')) ||
-          acc.validPasswords.find(p => p.length >= 6)) || cleanPwd)
-      : cleanPwd;
-
+    // ⚠️ ห้ามใส่รหัสผ่านไว้ในไฟล์นี้อีก ไฟล์นี้ใครเปิดเว็บก็อ่านได้
+    //    เดิมมีตารางแปลงรหัสสั้นเป็นรหัสจริง ตอนนี้ต้องพิมพ์รหัสที่ตั้งไว้ใน Supabase โดยตรง
     const { data: authData, error: authError } = await window.supabaseClient.auth.signInWithPassword({
       email: acc.supabaseEmail,
-      password: supabasePwd
+      password: cleanPwd
     });
 
     if (authError || !authData || !authData.session) {

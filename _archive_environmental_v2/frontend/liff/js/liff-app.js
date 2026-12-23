@@ -834,10 +834,12 @@ function empty(icon, title, sub) {
 function card(r, waiting) {
   const svc = window.LIFF_SERVICES[r.service_code] || {};
   const items = r.report_items || [];
-  const hasFail = items.some(it => String(it.item_result).toLowerCase() === 'fail');
+  const verdict = window.reportVerdict(r);
   const badge = waiting
     ? '<span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-700">⏳ รอตรวจ</span>'
-    : hasFail
+    : verdict === 'incomplete'
+    ? '<span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-700">⚠️ ผลยังไม่ครบ</span>'
+    : verdict !== 'pass'
       ? '<span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-700">⚠️ พบเชื้อ</span>'
       : '<span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700">✅ ผ่านเกณฑ์</span>';
 

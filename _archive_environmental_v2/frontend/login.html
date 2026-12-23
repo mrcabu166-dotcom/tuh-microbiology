@@ -128,49 +128,6 @@
 
       </form>
 
-      <!-- Quick Account Helpers — ซ่อนไว้แล้ว (คลาส hidden)
-           เหตุผล: แสดงชื่อผู้ใช้และรหัสผ่านของทุกบัญชีบนหน้าล็อกอิน ใครที่เปิดหน้านี้ก็เห็นรหัสทั้งหมด
-           ถ้าต้องการใช้ตอนทดสอบ ให้ลบคำว่า hidden ออกจาก div ด้านล่าง -->
-      <div class="hidden pt-4 border-t border-[#6c5070]/10">
-        <div class="text-[11px] font-bold text-[#78687e] mb-2.5 text-center">
-          ⚡ ปุ่มลัดเลือกบัญชีทดสอบด่วน:
-        </div>
-        <div class="grid grid-cols-2 gap-2 text-xs">
-          <button type="button" onclick="fillAndLogin('pharma', '8418')" class="p-2 rounded-xl bg-[#fefaf0] hover:bg-[#faebd7] text-[#975a16] font-bold text-left transition border border-[#fde8a8] flex items-center gap-1.5 shadow-2xs">
-            <span class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
-            <span class="truncate">ยาผลิตปราศจากเชื้อ (pharma)</span>
-          </button>
-          <button type="button" onclick="fillAndLogin('thamc', '020780086')" class="p-2 rounded-xl bg-[#ecfeff] hover:bg-[#cffafe] text-[#0e7490] font-bold text-left transition border border-[#a5f3fc] flex items-center gap-1.5 shadow-2xs">
-            <span class="w-2 h-2 rounded-full bg-cyan-500 shrink-0"></span>
-            <span class="truncate">THAMC (ศูนย์การแพทย์)</span>
-          </button>
-          <button type="button" onclick="fillAndLogin('compounding', '9907')" class="p-2 rounded-xl bg-[#fdf0f0] hover:bg-[#fae1e1] text-[#df6a6a] font-bold text-left transition border border-[#f9d2d2] flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-[#df6a6a] shrink-0"></span>
-            <span class="truncate">งานผลิตยา (ปลอดเชื้อ)</span>
-          </button>
-          <button type="button" onclick="fillAndLogin('occ', '8416')" class="p-2 rounded-xl bg-[#f7f2f8] hover:bg-[#efe6f0] text-[#6c5070] font-bold text-left transition border border-[#6c5070]/15 flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-[#6c5070] shrink-0"></span>
-            <span class="truncate">อาชีวอนามัย (occ)</span>
-          </button>
-          <button type="button" onclick="fillAndLogin('icn', '9341')" class="p-2 rounded-xl bg-[#f0f9ff] hover:bg-[#e0f2fe] text-[#0369a1] font-bold text-left transition border border-[#bae6fd] flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-[#0284c7] shrink-0"></span>
-            <span class="truncate">ควบคุมโรค IC (icn)</span>
-          </button>
-          <button type="button" onclick="fillAndLogin('bloodbank', '9863')" class="p-2 rounded-xl bg-[#fdf2f8] hover:bg-[#fce7f3] text-[#be185d] font-bold text-left transition border border-[#fbcfe8] flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-rose-500 shrink-0"></span>
-            <span class="truncate">ธนาคารเลือด (bloodbank)</span>
-          </button>
-          <button type="button" onclick="fillAndLogin('nutrition', '8406')" class="p-2 rounded-xl bg-[#f2f8f2] hover:bg-[#e4f1e4] text-[#3d5e3c] font-bold text-left transition border border-[#dbe9da] flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-            <span class="truncate">โภชนาการ (nutrition)</span>
-          </button>
-          <button type="button" onclick="fillAndLogin('admin', 'admin123')" class="p-2 rounded-xl bg-[#faf5ff] hover:bg-[#f3e8ff] text-[#7e22ce] font-bold text-left transition border border-[#e9d5ff] flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-purple-600 shrink-0"></span>
-            <span class="truncate">ผู้ดูแลระบบ (Admin)</span>
-          </button>
-        </div>
-      </div>
-
       <!-- Back to Home -->
       <div class="text-center pt-2">
         <a href="index.html" class="inline-flex items-center gap-1.5 text-xs text-[#78687e] hover:text-[#6c5070] font-semibold transition">
@@ -185,7 +142,7 @@
   <!-- JS Dependencies -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/supabase-config.js?v=3.0"></script>
-  <script src="js/auth.js?v=20261223b"></script>
+  <script src="js/auth.js?v=20261223c"></script>
   <script>
     function togglePasswordVisibility() {
       const pwd = document.getElementById('login-password');
@@ -199,14 +156,6 @@
         icon.classList.remove('fa-eye-slash');
         icon.classList.add('fa-eye');
       }
-    }
-
-    async function fillAndLogin(user, pwd) {
-      document.getElementById('login-username').value = user;
-      document.getElementById('login-password').value = pwd;
-      
-      const form = document.getElementById('staff-login-form');
-      form.dispatchEvent(new Event('submit'));
     }
 
     async function handleLoginSubmit(e) {

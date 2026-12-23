@@ -35,7 +35,7 @@
  */
 
 const { UUID, getStaff, readRow, publicBaseUrl } = require('../_lib/supabase.js');
-const { cultureFinding, cultureConflict } = require('../../frontend/js/culture-result.js');
+const { cultureFinding, cultureConflict, itemVerdict, reportVerdict } = require('../../frontend/js/culture-result.js');
 
 const OPEN_STATUSES = ['draft', 'pending', 'waiting_for_testing', 'in_progress', 'received', 'submitted'];
 
@@ -75,7 +75,7 @@ const stdOf = (rep) => SERVICE_STANDARD[String(rep.service_code || '').toUpperCa
  * แต่ไปเก็บตัวอย่างที่หอผู้ป่วยอื่น ค่าที่ถูกต้องจึงอยู่ที่ระดับรายการย่อยก่อน
  * ใช้ลำดับเดียวกับ report_view.html
  */
-const itemWard = (it, rep) => it.ward_name || rep.ward_room || rep.department || '-';
+const itemWard = (it, rep) => it.ward_name || (it.raw_data && it.raw_data.ward_name) || rep.ward_room || rep.department || '-';
 
 const esc = (v) => String(v == null ? '' : v)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -209,8 +209,7 @@ function itemResult(it, rep) {
   // สองช่องเป็นเชื้อคนละชนิด หรือค่าไม่เท่ากัน ต้องบอกว่าค่าไหนของช่องไหน
   if (labels || (values[0] && values[1] && values[0] !== values[1])) {
     const names = labels || ['แบคทีเรีย', 'เชื้อรา'];
-    const parts = values.map((v, i) => (v ? `${names[i]}: ${esc(v)}` : '')).filter(Boolean);
-    if (parts.length) return parts.join(' · ');
+    return names.map((n, i) => `${n}: ${values[i] ? esc(values[i]) : 'ยังไม่มีผล'}`).join(' · ');
   }
 
   const value = values[0] || values[1];
@@ -587,6 +586,18 @@ module.exports = async (req, res) => {
         error: 'ยังส่งอีเมลไม่ได้ — ผลตรวจในใบนี้ขัดกันเอง',
         hint: conflicts.map(c => `แถวที่ ${c.no}: ${c.why}`).join(' · ') +
               ' — แก้ที่หน้าลงผลตรวจ บันทึก แล้วกดส่งอีกครั้ง'
+      });
+    }
+
+    // ---------- ผลไม่ครบ = ไม่ส่งเป็นใบออกผล ----------
+    const incomplete = items.filter(it => itemVerdict(it) === 'pending').map((it, i) => it.item_no || i + 1);
+    const verdict = reportVerdict({ ...rep, report_items: items });
+    if (verdict === 'incomplete' || (verdict === 'fail' && incomplete.length)) {
+      return res.status(422).json({
+        ok: false,
+        error: 'ยังส่งอีเมลไม่ได้ — ผลตรวจในใบนี้ยังไม่ครบ',
+        hint: (incomplete.length ? `แถวที่ยังไม่มีผล: ${incomplete.join(', ')}` : 'ยังไม่มีรายการตัวอย่าง หรือมีช่องผลที่ว่างอยู่') +
+              ' — ลงผลให้ครบ บันทึก แล้วกดส่งอีกครั้ง'
       });
     }
 

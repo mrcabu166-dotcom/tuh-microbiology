@@ -82,7 +82,66 @@
     return item.item_result === 'pass' || item.item_result === 'fail' ? '' : 'ยังไม่ได้เลือกผ่าน/ตกเกณฑ์';
   }
 
-  const api = { cultureFinding, cultureConflict, countValue, cultureOptions, missingResult };
+  /** เกณฑ์เชิงตัวเลขของบริการที่รายงานเป็นปริมาณ (ตรงกับ SERVICES_CONFIG.standard ใน db.js) */
+  const LIMITS = {
+    AIR_01: {
+      bacteria_count: { max: 500, label: 'Bacteria', unit: 'CFU/m³' },
+      fungus_count: { max: 100, label: 'Fungus', unit: 'CFU/m³' }
+    }
+  };
+
+  /**
+   * แถวที่เลือก "ผ่าน" ทั้งที่ค่าถึงเกณฑ์หรืออ่านเป็นตัวเลขไม่ออก
+   * ใช้ถามยืนยันเท่านั้น ไม่เปลี่ยนคำตัดสิน เพราะเป็นดุลพินิจของนักเทคนิคการแพทย์
+   */
+  function overLimit(items, serviceCode) {
+    const limits = LIMITS[String(serviceCode || '').toUpperCase()] || {};
+    const hits = [];
+    items.filter(it => it.item_result === 'pass').forEach(it => Object.keys(limits).forEach(k => {
+      const n = countValue(it[k]);
+      if (Number.isNaN(n) || n >= limits[k].max) {
+        hits.push(`แถวที่ ${it.item_no}: ${limits[k].label} = ${it[k]} ${limits[k].unit} (เกณฑ์ < ${limits[k].max})`);
+      }
+    }));
+    return hits;
+  }
+
+  /** ผลของหนึ่งแถว: 'pass' · 'fail' · 'pending' — ค่าว่างหรือค่าที่ไม่รู้จักไม่นับว่าผ่าน */
+  function itemVerdict(item) {
+    const v = String((item && item.item_result) || '').trim().toLowerCase();
+    if (['pass', 'normal', 'no_growth', 'ผ่าน', 'ไม่พบเชื้อ'].includes(v)) return 'pass';
+    if (['fail', 'growth', 'contaminated', 'ไม่ผ่าน', 'พบเชื้อ'].includes(v)) return 'fail';
+    return 'pending';
+  }
+
+  const OPEN = ['draft', 'pending', 'waiting_for_testing', 'in_progress', 'received', 'submitted'];
+  // บริการที่ต้องมีผลครบทั้งสองช่องจึงจะสรุปได้
+  const TWO_FIELDS = ['AIR_01', 'FOD_06'];
+
+  /**
+   * ผลสรุปของทั้งใบ: 'waiting' ยังไม่ออกผล · 'fail' · 'incomplete' ออกผลแล้วแต่ข้อมูลไม่ครบ · 'pass'
+   * สถานะ completed แปลว่า "ตรวจเสร็จ" ไม่ได้แปลว่า "ผ่าน" จึงต้องดูผลรายตัวอย่างด้วยเสมอ
+   */
+  function reportVerdict(rep) {
+    const overall = String(rep.overall_result || '').trim().toLowerCase();
+    if (OPEN.includes(String(rep.status || '').toLowerCase()) || overall === 'pending') return 'waiting';
+    const items = Array.isArray(rep.report_items) ? rep.report_items : (rep.items || []);
+    if (itemVerdict({ item_result: overall }) === 'fail' || items.some(i => itemVerdict(i) === 'fail')) return 'fail';
+    const two = TWO_FIELDS.includes(String(rep.service_code || '').toUpperCase());
+    const complete = items.length > 0 && items.every(i => itemVerdict(i) === 'pass'
+      && !cultureConflict(i, rep.service_code, false)
+      && (!two || (cultureFinding(i.bacteria_count) !== 'blank' && cultureFinding(i.fungus_count) !== 'blank')));
+    return complete ? 'pass' : 'incomplete';
+  }
+
+  /** ข้อความผลเพาะเชื้อตามที่ลงไว้จริง ช่องว่างคือ '-' ห้ามเติมว่าไม่พบเชื้อแทน */
+  function cultureText(value) {
+    const f = cultureFinding(value);
+    return f === 'blank' ? '-' : (/^0+$/.test(String(value).trim()) ? 'No growth' : String(value).trim());
+  }
+
+  const api = { cultureFinding, cultureConflict, countValue, cultureOptions, missingResult,
+    overLimit, itemVerdict, reportVerdict, cultureText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);
