@@ -3425,8 +3425,8 @@ async function handleAdminSaveResults() {
       reported_date: reportedDate,
       reporter_name: document.getElementById('grid-reporter-name')?.value || 'ทนพ.มานพ นันตาบุตร',
       approver_name: document.getElementById('grid-approver-name')?.value || 'ทนพญ.ปราญชลี หรั่งอ่อน',
-      // เว้นว่างให้ว่างจริง ใบรายงานมีข้อความตามบริการให้เอง
-      remarks: document.getElementById('grid-remarks')?.value.trim() || null
+      // หน้านี้ไม่มีช่องหมายเหตุของใบ จึงคงข้อความเดิมไว้ ใบที่ไม่มีหมายเหตุ ใบรายงานมีข้อความตามบริการให้เอง
+      remarks: activeSubmissionData.remarks || null
     };
 
     // ==========================================================================
