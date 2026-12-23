@@ -47,7 +47,7 @@
 
     if (code === 'AIR_01') {
       // แถวไม่ผ่านพิมพ์ชื่อเชื้อได้ แต่ถ้าเป็นตัวเลข หน่วยต้องถูกเหมือนกัน
-      const bad = values.find((v, i) => findings[i] !== 'blank' && !readableAir(v) && (!failed || !Number.isNaN(countValue(v))));
+      const bad = values.find((v, i) => findings[i] !== 'blank' && !readableAir(v) && (!failed || /^\s*[<>≤≥]?\s*\d/.test(v)));
       return bad === undefined ? '' : `ค่า "${String(bad).trim()}" อ่านเป็นจำนวน CFU/m³ ไม่ได้`;
     }
 
@@ -213,7 +213,8 @@
     const items = Array.isArray(rep.report_items) ? rep.report_items : (rep.items || []);
     const kind = serviceKind(rep);
     return items.map((it, i) => [it.item_no || i + 1, it])
-      .filter(([, it]) => ['pending', 'check'].includes(rowVerdict(it, kind)) || lacksValue(it, kind)).map(([no]) => no);
+      .filter(([, it]) => ['pending', 'check'].includes(rowVerdict(it, kind)) || lacksValue(it, kind)
+        || cultureConflict(it, kind, itemVerdict(it) === 'fail')).map(([no]) => no);
   }
 
   /** หัวใบบันทึกว่าไม่ผ่านแต่ไม่มีแถวใดไม่ผ่าน เดาแทนไม่ได้ว่าฝั่งไหนถูก จึงห้ามแจ้งผล */

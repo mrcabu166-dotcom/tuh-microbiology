@@ -87,7 +87,7 @@ function buildMessage(event, row) {
     head = fail ? '⚠️ ผลตรวจออกแล้ว — พบเชื้อ / ตกเกณฑ์' : '✅ ผลตรวจออกแล้ว — ผ่านเกณฑ์'; title = row.submission_no;
     rows = [['บริการ', service], ['หน่วยงาน', row.department], ['สถานที่', row.ward_room],
       ['วันที่ออกผล', thaiDate(row.reported_date)], ['รายการที่ตรวจ', `${(row.report_items || []).length} รายการ`],
-      ['ผู้รายงานผล', row.reporter_name], ['ข้อคิดเห็น', row.remarks]];
+      ['ผู้รายงานผล', row.reporter_name]];   // หมายเหตุเป็นข้อความอิสระ ให้อ่านในใบรายงาน
     link = '/report_view?id=' + encodeURIComponent(row.submission_no || row.id); linkLabel = 'เปิดใบรายงานผล';
   }
 
