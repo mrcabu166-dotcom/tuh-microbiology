@@ -98,6 +98,7 @@ const LIFF_SERVICES = {
 /**
  * คอลัมน์ผลตรวจของแต่ละบริการ (ใช้ในหน้า admin.html เท่านั้น)
  * type: 'text'     = พิมพ์จำนวนโคโลนี (CFU)
+ *       'culture'  = พิมพ์ชื่อเชื้อ หรือ No growth after 3 day
  *       'growth'   = เลือก No growth / Growth
  *       'negative' = เลือก ไม่พบเชื้อ / พบเชื้อ
  */
@@ -107,9 +108,9 @@ const LIFF_RESULT_SCHEMAS = {
     { key: 'fungus_count',   label: 'Fungus (CFU)',   type: 'text', placeholder: '0' }
   ],
   STR_02: [{ key: 'bacteria_count', label: 'ผลเพาะเชื้อ', type: 'growth' }],
-  WTS_03: [{ key: 'bacteria_count', label: 'ผลเพาะเชื้อ', type: 'growth' }],
-  WTO_04: [{ key: 'bacteria_count', label: 'ผลเพาะเชื้อ', type: 'growth' }],
-  WTM_05: [{ key: 'bacteria_count', label: 'ผลเพาะเชื้อ', type: 'growth' }],
+  WTS_03: [{ key: 'bacteria_count', label: 'ผลเพาะเชื้อ', type: 'culture', placeholder: 'No growth after 3 day หรือพิมพ์ชื่อเชื้อ' }],
+  WTO_04: [{ key: 'bacteria_count', label: 'ผลเพาะเชื้อ', type: 'culture', placeholder: 'No growth after 3 day หรือพิมพ์ชื่อเชื้อ' }],
+  WTM_05: [{ key: 'bacteria_count', label: 'ผลเพาะเชื้อ', type: 'culture', placeholder: 'No growth after 3 day หรือพิมพ์ชื่อเชื้อ' }],
   FOD_06: [
     { key: 'bacteria_count', label: 'E. COLI',        type: 'negative' },
     { key: 'fungus_count',   label: 'P. AERUGINOSA',  type: 'negative' }

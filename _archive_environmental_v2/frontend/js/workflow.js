@@ -3191,7 +3191,7 @@ function fastPassAllGridRows() {
       if (f === "item_result") { el.value = "pass"; return; }
       if (f !== "bacteria_count" && f !== "fungus_count") return;
       if (el.tagName === "SELECT") { el.selectedIndex = 0; }
-      else if (!el.value || el.value === "-") { el.value = "0"; }
+      else if (!el.value || el.value === "-") { el.value = el.getAttribute("list") === "culture-result-options" ? "No growth after 3 day" : "0"; }
     });
   });
   Swal.fire({ icon: "success", title: "ตั้งค่าผลผ่านเกณฑ์ทุกรายการแล้ว", timer: 1000, showConfirmButton: false });
@@ -3255,6 +3255,23 @@ async function handleAdminSaveResults() {
 
     if (updatedItems.length === 0) {
       Swal.fire({ icon: 'warning', title: 'ไม่มีรายการตัวอย่างให้บันทึก' });
+      return;
+    }
+
+    // ผลที่พิมพ์กับช่องผ่าน/ตกเกณฑ์ต้องไม่ขัดกัน ไม่งั้นใบรายงานกับอีเมลจะแจ้งผลคนละอย่าง
+    const conflicts = updatedItems
+      .map(it => ({ no: it.item_no, why: window.cultureConflict(it, activeSubmissionData.service_code, it.item_result === 'fail') }))
+      .filter(c => c.why);
+    if (conflicts.length) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'ยังบันทึกไม่ได้ — ผลตรวจขัดกัน',
+        html: '<div class="text-xs text-left space-y-1">'
+          + conflicts.map(c => `<div>แถวที่ ${escapeAttr(c.no)}: ${escapeAttr(c.why)}</div>`).join('')
+          + '<div class="pt-2 text-slate-500">ค่าที่คีย์ไว้ยังอยู่ แก้แถวข้างต้นแล้วกดบันทึกอีกครั้ง</div></div>',
+        confirmButtonText: 'กลับไปแก้',
+        confirmButtonColor: '#6c5070'
+      });
       return;
     }
 

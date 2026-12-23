@@ -34,6 +34,8 @@
  * ==============================================================================
  */
 
+const { cultureFinding, cultureConflict } = require('../../frontend/js/culture-result.js');
+
 const OPEN_STATUSES = ['draft', 'pending', 'waiting_for_testing', 'in_progress', 'received', 'submitted'];
 
 /**
@@ -138,13 +140,28 @@ function isNotOrganismName(v) {
   const t = String(v == null ? '' : v).trim().toLowerCase();
   if (t === '' || t === '-' || t === '0') return true;
   if (/^[\d.,<>=\s]+$/.test(t)) return true;                 // ตัวเลขหรือค่าจำกัด เช่น "< 10^2"
-  if (/cfu|ml|g|m³|m3/.test(t)) return true;             // มีหน่วยวัดติดมา
+  if (/cfu|ml|\bg\b|m³|m3/.test(t)) return true;             // มีหน่วยวัดติดมา
   // คำที่บอก "ผลเป็นอย่างไร" ไม่ใช่ "เชื้ออะไร" — ต่อท้ายไปก็ซ้ำซ้อน
   // เช่น FOD-06 เก็บว่า "พบเชื้อ" จะได้ "Growth — พบเชื้อ" ซึ่งอ่านแล้วงง
   return ['no growth', 'nogrowth', 'ไม่พบเชื้อ', 'ไม่พบ', 'ไม่พบเชื้อก่อโรค',
           'negative', 'sterile', 'ปกติ',
           'พบเชื้อ', 'growth', 'positive', 'ไม่ผ่าน', 'fail', 'ผ่าน',
           'contaminated', 'รอตรวจ', 'pending'].some(w => t.includes(w));
+}
+
+/** แถวนี้ถูกสรุปว่าพบเชื้อ/ตกเกณฑ์หรือไม่ */
+function isFailed(it) {
+  const res = String(it.item_result || '').trim().toLowerCase();
+  return FAIL_WORDS.includes(res) ||
+         (!PASS_WORDS.includes(res) && FAIL_WORDS.some(w => res.includes(w)));
+}
+
+/** แถวที่ออกผลแล้วแต่ข้อความผลกับช่องผ่าน/ตกเกณฑ์ขัดกัน */
+function findConflicts(items, rep) {
+  return items
+    .filter(it => !['', 'pending'].includes(String(it.item_result || '').trim().toLowerCase()))
+    .map((it, i) => ({ no: it.item_no || i + 1, why: cultureConflict(it, rep.service_code, isFailed(it)) }))
+    .filter(c => c.why);
 }
 
 function itemResult(it, rep) {
@@ -168,12 +185,15 @@ function itemResult(it, rep) {
   // ---------- บริการอื่น: Growth / No growth ----------
   if (!res || res === 'pending') return 'รอตรวจ';
 
-  const failed = FAIL_WORDS.includes(res) ||
-                 (!PASS_WORDS.includes(res) && FAIL_WORDS.some(w => res.includes(w)));
-  if (!failed) return 'No growth';
+  if (!isFailed(it)) {
+    // ผ่านเกณฑ์แต่มีจำนวนเชื้อ ต้องแสดงจำนวนจริง ไม่ใช่ No growth
+    return cultureFinding(it.bacteria_count) === 'count' ? esc(it.bacteria_count) : 'No growth';
+  }
 
   // พบเชื้อ — ต่อชื่อเชื้อที่พบไว้ด้วย ห้ามตัดทิ้ง
-  const organism = [it.microorganism_found, it.bacteria_count, it.fungus_count]
+  // bacteria_count มาก่อน เพราะเป็นช่องที่หน้าลงผลแก้และใบรายงานแสดง
+  // microorganism_found เป็นค่าที่นำเข้าไว้เดิม หน้าลงผลไม่ได้อัปเดตตาม
+  const organism = [it.bacteria_count, it.fungus_count, it.microorganism_found]
     .map(v => String(v == null ? '' : v).trim())
     .find(v => v && !isNotOrganismName(v));
 
@@ -536,6 +556,18 @@ module.exports = async (req, res) => {
 
     const items = (rep.report_items || []).slice()
       .sort((a, b) => (a.item_no || 0) - (b.item_no || 0));
+
+    // ---------- ผลขัดกัน = ไม่ส่ง ----------
+    // เมลเป็นเอกสารที่เรียกคืนไม่ได้ ให้คนแก้ใบก่อน ดีกว่าเดาว่าช่องไหนถูก
+    const conflicts = findConflicts(items, rep);
+    if (conflicts.length) {
+      return res.status(422).json({
+        ok: false,
+        error: 'ยังส่งอีเมลไม่ได้ — ผลตรวจในใบนี้ขัดกันเอง',
+        hint: conflicts.map(c => `แถวที่ ${c.no}: ${c.why}`).join(' · ') +
+              ' — แก้ที่หน้าลงผลตรวจ บันทึก แล้วกดส่งอีกครั้ง'
+      });
+    }
 
     const host = req.headers['x-forwarded-host'] || req.headers.host;
     const proto = req.headers['x-forwarded-proto'] || 'https';

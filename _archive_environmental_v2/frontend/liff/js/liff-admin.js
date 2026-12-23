@@ -359,6 +359,10 @@ function fieldInput(f, value, row) {
       <option value="${no}"${isYes ? '' : ' selected'}>✅ ${no}</option>
       <option value="${yes}"${isYes ? ' selected' : ''}>⚠️ ${yes}</option></select>`;
   }
+  // น้ำ/พื้นผิวเก็บเป็น "ชื่อเชื้อ" ถ้าใช้ dropdown ชื่อเชื้อเดิมจะถูกบันทึกทับเป็น No growth
+  if (f.type === 'culture') {
+    return `<input type="text" value="${esc(v)}" placeholder="${esc(f.placeholder || '')}" onchange="syncVerdict(${row})" ${common}>`;
+  }
   return `<input type="text" inputmode="numeric" value="${esc(v)}" placeholder="${esc(f.placeholder || '')}" ${common}>`;
 }
 
@@ -441,10 +445,12 @@ function gridKey(ev) {
   if (target) { target.focus(); if (target.select) target.select(); }
 }
 
-/** เลือก Growth แล้วให้ช่องสรุปผลเด้งเป็น "ไม่ผ่าน" อัตโนมัติ */
+/** ลงผลว่าพบเชื้อแล้วให้ช่องสรุปผลเด้งเป็น "ไม่ผ่าน" อัตโนมัติ */
 function syncVerdict(row) {
-  const growth = Array.from(document.querySelectorAll(`.grid-cell[data-row="${row}"]`))
-    .some(el => /^(growth|พบเชื้อ)/i.test(el.value || ''));
+  const growth = Admin.schema.some(f => {
+    const el = document.querySelector(`.grid-cell[data-field="${f.key}"][data-row="${row}"]`);
+    return el && window.cultureFinding(el.value) === 'found';
+  });
   const verdict = document.querySelector(`.grid-cell[data-field="item_result"][data-row="${row}"]`);
   if (!verdict) return;
   verdict.value = growth ? 'fail' : 'pass';
@@ -460,7 +466,7 @@ function fillAllPass() {
       const el = tr.querySelector(`.grid-cell[data-field="${f.key}"]`);
       if (!el) return;
       if (el.tagName === 'SELECT') el.selectedIndex = 0;
-      else if (!el.value) el.value = '0';
+      else if (!el.value) el.value = f.type === 'culture' ? 'No growth after 3 day' : '0';
     });
     const verdict = tr.querySelector('.grid-cell[data-field="item_result"]');
     if (verdict) verdict.value = 'pass';
@@ -513,6 +519,21 @@ async function saveResults() {
   });
 
   const hasFail = items.some(it => it.item_result === 'fail');
+
+  // ผลที่พิมพ์กับช่องสรุปผลต้องไม่ขัดกัน ไม่งั้นใบรายงานกับอีเมลจะแจ้งผลคนละอย่าง
+  const conflicts = items
+    .map(it => ({ no: it.item_no, why: window.cultureConflict(it, Admin.active.service_code, it.item_result === 'fail') }))
+    .filter(c => c.why);
+  if (conflicts.length) {
+    return Swal.fire({
+      icon: 'warning',
+      title: 'ยังบันทึกไม่ได้ — ผลตรวจขัดกัน',
+      html: '<div class="text-left text-sm text-slate-600 leading-relaxed">'
+          + conflicts.map(c => '<div>แถวที่ ' + esc(c.no) + ': ' + esc(c.why) + '</div>').join('')
+          + '<div class="mt-2 text-xs text-slate-500">ค่าที่คีย์ไว้ยังอยู่ แก้แถวข้างต้นแล้วกดบันทึกอีกครั้ง</div></div>',
+      confirmButtonText: 'กลับไปแก้', confirmButtonColor: '#6c5070'
+    });
+  }
 
   // ----------------------------------------------------------------------------
   // ค่าที่คีย์เกินเกณฑ์แต่สรุปว่า "ผ่าน" ต้องถามก่อน
