@@ -46,8 +46,9 @@
     const findings = values.map(cultureFinding);
 
     if (code === 'AIR_01') {
-      const bad = failed ? undefined : values.find((v, i) => findings[i] !== 'blank' && !readableAir(v));
-      return bad === undefined ? '' : `ค่า "${String(bad).trim()}" อ่านเป็นจำนวน CFU/m³ ไม่ได้ แต่เลือก "ผ่าน"`;
+      // แถวไม่ผ่านพิมพ์ชื่อเชื้อได้ แต่ถ้าเป็นตัวเลข หน่วยต้องถูกเหมือนกัน
+      const bad = values.find((v, i) => findings[i] !== 'blank' && !readableAir(v) && (!failed || !Number.isNaN(countValue(v))));
+      return bad === undefined ? '' : `ค่า "${String(bad).trim()}" อ่านเป็นจำนวน CFU/m³ ไม่ได้`;
     }
 
     if (findings.every(f => f === 'blank')) return 'ยังไม่ได้ลงผลเพาะเชื้อ';
@@ -215,6 +216,19 @@
       .filter(([, it]) => ['pending', 'check'].includes(rowVerdict(it, kind)) || lacksValue(it, kind)).map(([no]) => no);
   }
 
+  /** หัวใบบันทึกว่าไม่ผ่านแต่ไม่มีแถวใดไม่ผ่าน เดาแทนไม่ได้ว่าฝั่งไหนถูก จึงห้ามแจ้งผล */
+  function headerDisagrees(rep) {
+    const items = Array.isArray(rep.report_items) ? rep.report_items : (rep.items || []);
+    return reportVerdict(rep) === 'fail' && !items.some(it => itemVerdict(it) === 'fail');
+  }
+
+  /** หัวใบถูกแก้หลังจากเปิด: สถานะเปลี่ยน หรือหมายเหตุไม่ตรงทั้งกับตอนเปิดและที่กำลังบันทึก */
+  function headChanged(now, opened, saving) {
+    const t = (v) => String(v == null ? '' : v).trim();
+    return now.status !== opened.status
+      || (t(now.remarks) !== t(opened.remarks) && t(now.remarks) !== t(saving.remarks));
+  }
+
   /** ใบที่ยกเลิกหรือไม่รับตรวจ ลงผลไม่ได้ */
   const canRelease = (status) => !VOID.includes(String(status || '').trim().toLowerCase());
 
@@ -241,7 +255,7 @@
   }
 
   const api = { cultureFinding, cultureConflict, countValue, cultureOptions, missingResult,
-    reachesLimit, overLimit, itemVerdict, rowVerdict, reportVerdict, serviceKind, openRows, changedRows, canRelease, cultureText };
+    reachesLimit, overLimit, itemVerdict, rowVerdict, reportVerdict, serviceKind, openRows, changedRows, headChanged, headerDisagrees, canRelease, cultureText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else Object.assign(root, api);
 })(typeof window !== 'undefined' ? window : globalThis);

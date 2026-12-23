@@ -637,15 +637,15 @@ async function saveResults() {
   }
 
   // มีคนออกผล ยกเลิก หรือแก้ผลใบนี้ไปแล้วหลังจากเปิด ต้องไม่เขียนทับโดยไม่บอก
-  const head = await window.supabaseClient.from('reports').select('status').eq('id', rep.id);
+  const head = await window.supabaseClient.from('reports').select('status, remarks').eq('id', rep.id);
   const status = (head.data || [])[0] && head.data[0].status;
   const changed = window.changedRows(now.data, rep.report_items, items);
-  if (head.error || !status || status !== rep.status || changed.length) {
+  if (head.error || !status || window.headChanged(head.data[0], rep, { remarks }) || changed.length) {
     return Swal.fire({
       icon: 'error',
       title: 'ยังไม่ได้บันทึกผล',
       text: head.error || !status ? 'อ่านสถานะใบส่งตรวจไม่สำเร็จ กรุณาลองอีกครั้ง'
-        : 'มีผู้แก้ไขใบนี้หลังจากที่เปิดไว้' + (changed.length ? ' (แถวที่ ' + changed.join(', ') + ')' : ' (สถานะใบเปลี่ยนไป)')
+        : 'มีผู้แก้ไขใบนี้หลังจากที่เปิดไว้' + (changed.length ? ' (แถวที่ ' + changed.join(', ') + ')' : ' (สถานะหรือหมายเหตุของใบเปลี่ยนไป)')
           + ' กรุณาจดค่าที่คีย์ แล้วเปิดใบนี้ใหม่',
       confirmButtonColor: '#6c5070'
     });

@@ -3270,11 +3270,11 @@ async function saveGridResults(reportId, items, header, opened) {
   }
 
   // มีคนออกผล ยกเลิก หรือแก้ผลใบนี้ไปแล้วหลังจากเปิด ต้องไม่เขียนทับโดยไม่บอก
-  const { data: head, error: headErr } = await db.from('reports').select('status').eq('id', reportId);
+  const { data: head, error: headErr } = await db.from('reports').select('status, remarks').eq('id', reportId);
   if (headErr || !(head || []).length) return 'อ่านสถานะใบส่งตรวจไม่สำเร็จ กรุณาลองอีกครั้ง';
   const changed = window.changedRows(rows, opened.report_items || opened.items, items);
-  if (head[0].status !== opened.status || changed.length) {
-    return 'มีผู้แก้ไขใบนี้หลังจากที่เปิดไว้' + (changed.length ? ` (แถวที่ ${changed.join(', ')})` : ' (สถานะใบเปลี่ยนไป)')
+  if (window.headChanged(head[0], opened, header) || changed.length) {
+    return 'มีผู้แก้ไขใบนี้หลังจากที่เปิดไว้' + (changed.length ? ` (แถวที่ ${changed.join(', ')})` : ' (สถานะหรือหมายเหตุของใบเปลี่ยนไป)')
       + ' กรุณาจดค่าที่คีย์ แล้วเปิดใบนี้ใหม่';
   }
 
@@ -3425,7 +3425,8 @@ async function handleAdminSaveResults() {
       reported_date: reportedDate,
       reporter_name: document.getElementById('grid-reporter-name')?.value || 'ทนพ.มานพ นันตาบุตร',
       approver_name: document.getElementById('grid-approver-name')?.value || 'ทนพญ.ปราญชลี หรั่งอ่อน',
-      remarks: document.getElementById('grid-remarks')?.value || (overallResult === 'pass' ? 'ผลการตรวจวิเคราะห์คุณภาพอากาศ (Settle Plate) เป็นไปตามเกณฑ์มาตรฐานความปลอดภัยทางชีวภาพ' : 'พบปริมาณเชื้อแบคทีเรียหรือเชื้อราเกินเกณฑ์มาตรฐาน แนะนำทำความสะอาดและตรวจสอบระบบระบายอากาศ')
+      // เว้นว่างให้ว่างจริง ใบรายงานมีข้อความตามบริการให้เอง
+      remarks: document.getElementById('grid-remarks')?.value.trim() || null
     };
 
     // ==========================================================================
@@ -3446,12 +3447,15 @@ async function handleAdminSaveResults() {
     // ถึงตรงนี้ฐานข้อมูลบันทึกครบแล้ว จึงค่อยเปลี่ยนข้อมูลในหน้าจอและในเครื่อง
     Object.assign(activeSubmissionData, updatePayload, { report_items: updatedItems });
 
+    // สำเนาในเครื่องเสียหรือเต็ม ต้องไม่ทำให้ข้ามการแจ้งเตือน
+    try {
     const localReports = JSON.parse(localStorage.getItem('TUH_MOCK_REPORTS_V3') || '[]');
     const idx = localReports.findIndex(r => r.id === activeSubmissionData.id || r.submission_no === activeSubmissionData.submission_no);
     if (idx !== -1) {
       localReports[idx] = { ...localReports[idx], ...updatePayload, report_items: updatedItems };
       localStorage.setItem('TUH_MOCK_REPORTS_V3', JSON.stringify(localReports));
     }
+    } catch (e) { console.warn(e); }
 
     // อัปเดตสำเนาในเครื่อง ไม่งั้นสถานะ "รอตรวจ" จะค้าง
     try {

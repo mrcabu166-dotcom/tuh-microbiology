@@ -35,7 +35,7 @@
  */
 
 const { UUID, getStaff, readRow, publicBaseUrl } = require('../_lib/supabase.js');
-const { cultureFinding, cultureConflict, itemVerdict, rowVerdict, reportVerdict, openRows, serviceKind } = require('../../frontend/js/culture-result.js');
+const { cultureFinding, cultureConflict, itemVerdict, rowVerdict, reportVerdict, openRows, serviceKind, headerDisagrees } = require('../../frontend/js/culture-result.js');
 
 
 /**
@@ -149,8 +149,6 @@ function shownValue(v) {
  * ใช้ item_result เป็นตัวชี้ขาดก่อน เพราะเป็นคอลัมน์เดียวที่ทุกบริการกรอกตรงกัน
  * แล้วค่อยหยิบชื่อเชื้อมาต่อท้ายเมื่อพบเชื้อ ซึ่งเป็นข้อมูลที่ห้ามตกหล่น
  */
-const PASS_WORDS = ['pass', 'normal', 'no_growth', 'nogrowth', 'ผ่าน'];
-const FAIL_WORDS = ['fail', 'growth', 'contaminated', 'positive', 'ไม่ผ่าน', 'พบเชื้อ'];
 
 /** ข้อความนี้แปลว่า "ไม่พบเชื้อ" หรือเป็นแค่ตัวเลข ไม่ใช่ชื่อเชื้อ */
 function isNotOrganismName(v) {
@@ -168,9 +166,7 @@ function isNotOrganismName(v) {
 
 /** แถวนี้ถูกสรุปว่าพบเชื้อ/ตกเกณฑ์หรือไม่ */
 function isFailed(it) {
-  const res = String(it.item_result || '').trim().toLowerCase();
-  return FAIL_WORDS.includes(res) ||
-         (!PASS_WORDS.includes(res) && FAIL_WORDS.some(w => res.includes(w)));
+  return itemVerdict(it) === 'fail';
 }
 
 /** แถวที่ออกผลแล้วแต่ข้อความผลกับช่องผ่าน/ตกเกณฑ์ขัดกัน */
@@ -415,6 +411,10 @@ async function sendMail({ to, subject, html, text, from, replyTo, refId }) {
     e.hint = 'เพิ่มตัวแปร MAIL_PROVIDER บน Vercel แล้วใส่ค่าว่า sendgrid หรือ resend';
     throw e;
   }
+  // ระบุผู้ให้บริการไว้แต่ไม่มีคีย์ ห้ามส่งผลตรวจผ่านอีกรายแทน
+  if (pref && !(pref === 'sendgrid' ? sendgrid : resend)) {
+    throw new Error(`ตั้ง MAIL_PROVIDER เป็น "${pref}" แต่ยังไม่ได้ตั้งคีย์ของผู้ให้บริการรายนี้`);
+  }
   const useSendgrid = sendgrid && (pref === 'sendgrid' || !resend);
   const useResend   = resend   && (pref === 'resend'   || !sendgrid);
 
@@ -613,7 +613,7 @@ module.exports = async (req, res) => {
     }
 
     // หัวใบบอกว่าไม่ผ่านแต่ทุกแถวผ่าน เดาแทนไม่ได้ว่าฝั่งไหนถูก
-    if (verdict === 'fail' && !items.some(it => itemVerdict(it) === 'fail')) {
+    if (headerDisagrees({ ...rep, report_items: items })) {
       return res.status(422).json({
         ok: false,
         error: 'ยังส่งอีเมลไม่ได้ — ผลสรุปของใบไม่ตรงกับผลรายตัวอย่าง',
