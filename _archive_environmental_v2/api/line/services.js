@@ -15,7 +15,7 @@
  */
 
 const LIFF = 'https://liff.line.me/2011162657-GE5HlbQR';
-const SITE = 'https://tuh-microbiology.vercel.app';
+const SITE = (process.env.PUBLIC_BASE_URL || 'https://tuh-microbiology.vercel.app').replace(/\/+$/, '');
 const BRAND = '#6c5070';
 const GOLD = '#f9d56e';
 

@@ -1,0 +1,25 @@
+{
+  // Cloudflare Workers — ใช้แทน vercel.json (ขั้นตอน deploy อยู่ใน DEPLOYMENT_CLOUDFLARE.md)
+  "$schema": "https://unpkg.com/wrangler@4.177.0/config-schema.json",
+  "name": "tuh-microbiology",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-11-01",
+  // nodejs_compat: ฟังก์ชันใน api/ ใช้ require('crypto'), Buffer และ process.env
+  "compatibility_flags": ["nodejs_compat"],
+
+  "assets": {
+    "directory": "./frontend",
+    // ให้ URL เหมือนบน Vercel (cleanUrls + trailingSlash:false): /workflow, /liff
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "none",
+    // เฉพาะ /api/* ที่นับโควตา ไฟล์หน้าเว็บเสิร์ฟตรงโดยไม่ผ่าน Worker
+    "run_worker_first": ["/api/*"]
+  },
+
+  // ค่าที่ตั้งในหน้า Dashboard ต้องไม่ถูกลบทุกครั้งที่ deploy
+  "keep_vars": true,
+  "workers_dev": true,
+  // URL ชั่วคราวราย deployment ต้องไม่หลุดไปอยู่ในอีเมลหรือข้อความ LINE
+  "preview_urls": false,
+  "observability": { "enabled": true }
+}

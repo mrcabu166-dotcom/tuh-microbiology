@@ -39,3 +39,7 @@ recovered/
 
 # คอนฟิก MCP แบบ project scope เก็บ token ไว้ในไฟล์ ห้ามขึ้น repo สาธารณะ
 .mcp.json
+
+# Cloudflare — .dev.vars เก็บค่าลับสำหรับทดสอบในเครื่อง
+.wrangler/
+.dev.vars*

@@ -489,7 +489,7 @@ module.exports = async (req, res) => {
       ok: false,
       error: 'ระบบส่งอีเมลยังตั้งค่าไม่ครบ',
       missing,
-      hint: 'ตั้งค่าที่ Vercel -> Settings -> Environment Variables (Production) แล้ว deploy ใหม่'
+      hint: 'ตั้งค่าที่ Cloudflare -> Workers -> tuh-microbiology -> Settings -> Variables and Secrets'
     });
   }
 

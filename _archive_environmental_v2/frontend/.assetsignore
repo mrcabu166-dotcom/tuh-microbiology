@@ -1,0 +1,5 @@
+.claude
+.assetsignore
+_headers
+netlify.toml
+*.md
