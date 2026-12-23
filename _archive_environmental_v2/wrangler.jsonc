@@ -18,6 +18,7 @@
 
   // ค่าที่ตั้งในหน้า Dashboard ต้องไม่ถูกลบทุกครั้งที่ deploy
   "keep_vars": true,
+  "vars": {"PUBLIC_BASE_URL": "https://tuh-microbiology.mrcabu166.workers.dev"},
   "workers_dev": true,
   // URL ชั่วคราวราย deployment ต้องไม่หลุดไปอยู่ในอีเมลหรือข้อความ LINE
   "preview_urls": false,
