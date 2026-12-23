@@ -16,6 +16,31 @@
 
 ---
 
+## ส่งผ่าน Gmail ด้วย Google Apps Script
+
+ไม่ต้องใช้ SendGrid หรือ Resend อีเมลออกจากบัญชี Google ที่ deploy สคริปต์
+บัญชี Gmail ทั่วไปส่งได้ประมาณ 100 ผู้รับต่อวัน อีเมลมีผลตรวจ จึงควรใช้บัญชีของหน่วยงาน
+
+1. ล็อกอินบัญชีผู้ส่ง เปิด <https://script.google.com> → **New project** ตั้งชื่อ `tuh-mail`
+2. ลบโค้ดเดิม วางเนื้อหาจาก `google_apps_script/mail.gs` แล้วกด Save
+3. เลือกฟังก์ชัน `setup` กด **Run** แล้วกดอนุญาตให้ส่งอีเมล
+4. **Deploy → New deployment → Web app** ตั้ง Execute as = **Me**, Who has access = **Anyone** แล้วคัดลอก Web app URL (ลงท้าย `/exec`)
+5. **Project Settings → Script Properties** คัดลอกค่า `MAIL_SECRET`
+6. ที่ Cloudflare (Worker → Settings → Variables and Secrets) ตั้งค่าแล้ว Deploy
+
+| ตัวแปร | ชนิด | ค่า |
+|---|---|---|
+| `MAIL_SCRIPT_URL` | Secret | Web app URL จากข้อ 4 |
+| `MAIL_SCRIPT_SECRET` | Secret | ค่า `MAIL_SECRET` จากข้อ 5 |
+| `MAIL_PROVIDER` | Text | `gmail` |
+
+`Anyone` หมายถึงใครก็เรียกลิงก์ได้ สิ่งที่กันไว้คือรหัส จึงห้ามเผยแพร่ทั้งลิงก์และรหัส
+ถ้ารหัสหลุด ให้ลบ `MAIL_SECRET` แล้วรัน `setup` ใหม่ และแก้ค่าใน Cloudflare
+
+แก้สคริปต์ภายหลังต้องใช้ **Deploy → Manage deployments → Edit → New version** ลิงก์เดิมจึงจะใช้โค้ดใหม่
+
+---
+
 ## ตัวแปรที่ต้องตั้งบน Vercel
 
 Settings → Environment Variables → Production แล้ว **deploy ใหม่** ค่าถึงจะมีผล

@@ -24,7 +24,9 @@
  *   แล้วเลือกผู้ให้บริการอย่างใดอย่างหนึ่ง
  *   RESEND_API_KEY      ถ้าใช้ Resend
  *   SENDGRID_API_KEY    ถ้าใช้ SendGrid
- *   MAIL_PROVIDER       "resend" หรือ "sendgrid" — บังคับเมื่อตั้งคีย์ไว้ทั้งสองเจ้า
+ *   MAIL_SCRIPT_URL     ถ้าส่งผ่าน Gmail ด้วย Google Apps Script (google_apps_script/mail.gs)
+ *   MAIL_SCRIPT_SECRET  รหัสที่สคริปต์ตรวจ ต้องตั้งคู่กับ MAIL_SCRIPT_URL (ทางนี้ไม่บังคับ MAIL_FROM)
+ *   MAIL_PROVIDER       "resend" "sendgrid" หรือ "gmail" — บังคับเมื่อตั้งไว้มากกว่าหนึ่งเจ้า
  *                       ตั้งไว้แล้วสลับผู้ให้บริการได้โดยแก้ค่าเดียว
  *
  *   MAIL_REPLY_TO       (ไม่บังคับ) อีเมลห้องแล็บให้ผู้รับตอบกลับ
@@ -383,7 +385,47 @@ function buildText(rep, items, reportUrl) {
   return lines.join('\n');
 }
 
-/** ส่งผ่านผู้ให้บริการที่ตั้งค่าไว้ — ไม่มี dependency ใช้ fetch ล้วน */
+// ปลายทางต้องเป็น Web App ของ Google เท่านั้น พิมพ์ผิดแล้วผลตรวจต้องไม่ถูกส่งไปที่อื่น
+const SCRIPT_URL = /^https:\/\/script\.google\.com\/[\w.\/-]+\/exec$/;
+
+const configured = () => ({
+  resend: !!process.env.RESEND_API_KEY,
+  sendgrid: !!process.env.SENDGRID_API_KEY,
+  gmail: !!(process.env.MAIL_SCRIPT_URL && process.env.MAIL_SCRIPT_SECRET)
+});
+const preferred = () => String(process.env.MAIL_PROVIDER || '').trim().toLowerCase();
+
+/** ส่งด้วยบัญชี Gmail ผ่าน Web App ของ Apps Script — ถือว่าสำเร็จเมื่อสคริปต์ตอบ ok:true เท่านั้น */
+async function sendViaScript({ to, subject, html, text, from, replyTo }) {
+  const url = String(process.env.MAIL_SCRIPT_URL).trim();
+  if (!SCRIPT_URL.test(url)) {
+    throw new Error('MAIL_SCRIPT_URL ต้องเป็นลิงก์ https://script.google.com/.../exec');
+  }
+  const m = String(from || '').match(/^\s*(.*?)\s*<.+>\s*$/);
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      secret: process.env.MAIL_SCRIPT_SECRET, to, subject, html, text,
+      name: (m && m[1]) || 'TUH Microbiology', replyTo: replyTo || undefined
+    }),
+    signal: AbortSignal.timeout(30000)
+  });
+  const d = await r.json().catch(() => null);
+  if (!d) {
+    const e = new Error('สคริปต์ส่งเมลไม่ได้ตอบกลับตามรูปแบบ (' + r.status + ')');
+    e.hint = 'ตรวจว่า Deploy เป็น Web app โดย Execute as = Me และ Who has access = Anyone ' +
+             'ตรวจกล่อง "ส่งแล้ว" ของบัญชีผู้ส่งก่อนกดส่งซ้ำ';
+    throw e;
+  }
+  if (d.ok !== true) {
+    const e = new Error('สคริปต์ส่งเมลปฏิเสธ: ' + String(d.error || 'ไม่ทราบสาเหตุ').slice(0, 200));
+    if (d.error === 'unauthorized') e.hint = 'ค่า MAIL_SCRIPT_SECRET ไม่ตรงกับ MAIL_SECRET ใน Script Properties';
+    throw e;
+  }
+  return { provider: 'Gmail', id: null };
+}
+
 /**
  * ส่งผ่านผู้ให้บริการที่ตั้งค่าไว้ — ไม่มี dependency ใช้ fetch ล้วน
  * ------------------------------------------------------------------------------
@@ -402,21 +444,25 @@ async function sendMail({ to, subject, html, text, from, replyTo, refId }) {
   // ระบบจะยังส่งผ่าน Resend อยู่เงียบ ๆ แล้วงงว่าทำไมตั้งค่าแล้วไม่เปลี่ยน
   // จึงให้ MAIL_PROVIDER เป็นตัวชี้ขาด สลับผู้ให้บริการได้โดยแก้ค่าเดียว
   // ถ้ามีคีย์ทั้งสองแต่ไม่ได้ระบุ MAIL_PROVIDER จะไม่เดาให้ แต่บอกให้ระบุ
-  const pref = String(process.env.MAIL_PROVIDER || '').trim().toLowerCase();
-  if (pref && pref !== 'resend' && pref !== 'sendgrid') {
-    throw new Error(`MAIL_PROVIDER ต้องเป็น "resend" หรือ "sendgrid" เท่านั้น (ตอนนี้ตั้งไว้ว่า "${pref}")`);
+  const pref = preferred();
+  const have = configured();
+  const ready = Object.keys(have).filter(k => have[k]);
+  if (pref && !(pref in have)) {
+    throw new Error(`MAIL_PROVIDER ต้องเป็น "resend" "sendgrid" หรือ "gmail" เท่านั้น (ตอนนี้ตั้งไว้ว่า "${pref}")`);
   }
-  if (!pref && resend && sendgrid) {
-    const e = new Error('ตั้งคีย์ไว้ทั้ง Resend และ SendGrid ระบบเลือกให้ไม่ได้');
-    e.hint = 'เพิ่มตัวแปร MAIL_PROVIDER บน Vercel แล้วใส่ค่าว่า sendgrid หรือ resend';
+  if (!pref && ready.length > 1) {
+    const e = new Error('ตั้งค่าผู้ให้บริการส่งเมลไว้มากกว่าหนึ่งเจ้า ระบบเลือกให้ไม่ได้');
+    e.hint = 'เพิ่มตัวแปร MAIL_PROVIDER แล้วใส่ค่าว่า gmail, sendgrid หรือ resend';
     throw e;
   }
-  // ระบุผู้ให้บริการไว้แต่ไม่มีคีย์ ห้ามส่งผลตรวจผ่านอีกรายแทน
-  if (pref && !(pref === 'sendgrid' ? sendgrid : resend)) {
-    throw new Error(`ตั้ง MAIL_PROVIDER เป็น "${pref}" แต่ยังไม่ได้ตั้งคีย์ของผู้ให้บริการรายนี้`);
+  // ระบุผู้ให้บริการไว้แต่ตั้งค่าไม่ครบ ห้ามส่งผลตรวจผ่านอีกรายแทน
+  if (pref && !have[pref]) {
+    throw new Error(`ตั้ง MAIL_PROVIDER เป็น "${pref}" แต่ยังตั้งค่าของผู้ให้บริการรายนี้ไม่ครบ`);
   }
-  const useSendgrid = sendgrid && (pref === 'sendgrid' || !resend);
-  const useResend   = resend   && (pref === 'resend'   || !sendgrid);
+  const use = pref || ready[0];
+  const useSendgrid = use === 'sendgrid';
+  const useResend   = use === 'resend';
+  if (use === 'gmail') return sendViaScript({ to, subject, html, text, from, replyTo });
 
   if (useResend) {
     const body = { from, to: [to], subject, html, text, headers: { 'X-Entity-Ref-ID': refId } };
@@ -525,10 +571,17 @@ module.exports = async (req, res) => {
   const missing = [];
   if (!SB_URL) missing.push('SUPABASE_URL');
   if (!SB_KEY) missing.push('SUPABASE_ANON_KEY');
-  if (!FROM) missing.push('MAIL_FROM');
+  // ทาง Gmail ส่งในชื่อบัญชีที่ deploy สคริปต์ MAIL_FROM ใช้เป็นแค่ชื่อที่แสดง จึงไม่บังคับ
+  const have = configured();
+  const pref = preferred();
+  const gmail = pref === 'gmail' || (!pref && have.gmail && !have.resend && !have.sendgrid);
+  if (!FROM && !gmail) missing.push('MAIL_FROM');
   if (!publicBaseUrl()) missing.push('PUBLIC_BASE_URL (ต้องขึ้นต้นด้วย https://)');
-  if (!process.env.RESEND_API_KEY && !process.env.SENDGRID_API_KEY) {
-    missing.push('RESEND_API_KEY หรือ SENDGRID_API_KEY');
+  if (gmail || process.env.MAIL_SCRIPT_URL || process.env.MAIL_SCRIPT_SECRET) {
+    if (!process.env.MAIL_SCRIPT_URL && (gmail || process.env.MAIL_SCRIPT_SECRET)) missing.push('MAIL_SCRIPT_URL');
+    if (!process.env.MAIL_SCRIPT_SECRET) missing.push('MAIL_SCRIPT_SECRET');
+  } else if (!have.resend && !have.sendgrid) {
+    missing.push('RESEND_API_KEY, SENDGRID_API_KEY หรือ MAIL_SCRIPT_URL');
   }
   if (missing.length) {
     return res.status(503).json({
