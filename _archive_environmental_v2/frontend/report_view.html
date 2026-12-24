@@ -194,10 +194,10 @@
         <div>
           <div class="text-slate-500 mb-1 font-medium">ผู้ตรวจและรายงานผล (Reported by)</div>
           <div class="h-16 flex items-center justify-center my-1">
-            <img src="assets/signature_manop.png" alt="ลายเซ็น ทนพ.มานพ นันตาบุตร" class="h-14 max-w-[180px] object-contain">
+            <img id="sig-reporter" data-src="assets/signature_manop.png" style="display:none" alt="ลายเซ็น ทนพ.มานพ นันตาบุตร" class="h-14 max-w-[180px] object-contain">
           </div>
           <div class="font-bold text-slate-900 border-t border-slate-300 pt-1.5 inline-block min-w-[220px]" id="view-reporter-name">
-            ทนพ.มานพ นันตาบุตร
+            &nbsp;
           </div>
           <div class="text-[11px] text-slate-500 mt-0.5">นักเทคนิคการแพทย์ งานจุลชีววิทยา</div>
         </div>
@@ -207,10 +207,10 @@
         <div>
           <div class="text-slate-500 mb-1 font-medium">ผู้ตรวจสอบและอนุมัติผล (Approved by)</div>
           <div class="h-16 flex items-center justify-center my-1">
-            <img src="assets/signature_pranchalee.png" alt="ลายเซ็น ทนพญ.ปราญชลี หรั่งอ่อน" class="h-14 max-w-[180px] object-contain">
+            <img id="sig-approver" data-src="assets/signature_pranchalee.png" style="display:none" alt="ลายเซ็น ทนพญ.ปราญชลี หรั่งอ่อน" class="h-14 max-w-[180px] object-contain">
           </div>
           <div class="font-bold text-slate-900 border-t border-slate-300 pt-1.5 inline-block min-w-[220px]" id="view-approver-name">
-            ทนพญ.ปราญชลี หรั่งอ่อน
+            &nbsp;
           </div>
           <div class="text-[11px] text-slate-500 mt-0.5">นักเทคนิคการแพทย์ งานจุลชีววิทยา</div>
         </div>
@@ -227,9 +227,9 @@
 
   <!-- JS Dependencies -->
   <script src="js/supabase-config.js"></script>
-  <script src="js/auth.js?v=20261223k"></script>
-  <script src="js/db.js?v=20261223k"></script>
-  <script src="js/culture-result.js?v=20261223k"></script>
+  <script src="js/auth.js?v=20261224a"></script>
+  <script src="js/db.js?v=20261224a"></script>
+  <script src="js/culture-result.js?v=20261224a"></script>
   <script>
     document.addEventListener('DOMContentLoaded', async () => {
       // ==========================================================================
@@ -390,9 +390,16 @@
       }
       document.getElementById('view-sampling-date').textContent = rep.sampling_date || rep.formatted_date || '-';
       document.getElementById('view-received-date').textContent = rep.received_date || rep.sampling_date || rep.formatted_date || '-';
-      document.getElementById('view-reported-date').textContent = (rep.reported_date && rep.reported_date !== '-') ? rep.reported_date : (rep.formatted_date || rep.sampling_date || '17/08/2569');
-      document.getElementById('view-reporter-name').textContent = (rep.reporter_name && rep.reporter_name !== '-') ? rep.reporter_name : 'ทนพ.มานพ นันตาบุตร';
-      document.getElementById('view-approver-name').textContent = (rep.approver_name && rep.approver_name !== '-' && !rep.approver_name.includes('นริศรา') && !rep.approver_name.includes('มังกรแก้ว')) ? rep.approver_name : 'ทนพญ.ปราญชลี หรั่งอ่อน';
+      const signoff = window.reportSignoff(rep);
+      document.getElementById('view-reported-date').textContent = signoff.reportedDate || '-';
+      document.getElementById('view-reporter-name').textContent = signoff.reporter || '\u00a0';
+      document.getElementById('view-approver-name').textContent = signoff.approver || '\u00a0';
+      [['sig-reporter', signoff.reporterSignature], ['sig-approver', signoff.approverSignature]].forEach(([id, show]) => {
+        const img = document.getElementById(id);
+        if (!img) return;
+        if (show) img.src = img.dataset.src; else img.removeAttribute('src');
+        img.style.display = show ? '' : 'none';
+      });
       
       // สถานะ completed แปลว่าตรวจเสร็จ ไม่ได้แปลว่าผ่าน ผลสรุปจึงคิดจากผลรายตัวอย่าง
       const verdict = window.reportVerdict(rep);
@@ -600,7 +607,7 @@
               <div><strong>วันที่เตรียม:</strong> <span class="font-normal text-slate-800">${escapeHtml(rep.preparation_date || '-')}</span></div>
               <div><strong>วันที่สุ่มตรวจ:</strong> <span class="font-normal text-slate-800">${escapeHtml(rep.sampling_date || '-')}</span></div>
               <div><strong>วันที่ส่งตรวจ:</strong> <span class="font-normal text-slate-800">${escapeHtml(rep.sampling_date || '-')}</span></div>
-              <div><strong>วันที่รายงาน:</strong> <span class="font-normal text-slate-800">${escapeHtml(rep.reported_date || '-')}</span></div>
+              <div><strong>วันที่รายงาน:</strong> <span class="font-normal text-slate-800">${escapeHtml(window.reportSignoff(rep).reportedDate || '-')}</span></div>
               <div><strong>ผู้ปฏิบัติงาน:</strong> <span class="font-normal text-slate-800 font-semibold">${escapeHtml(rep.operator_name || '-')}</span></div>
               <div><strong>หน่วยงานส่งตรวจ:</strong> <span class="font-normal text-slate-800 font-semibold">${escapeHtml(rep.department || '-')}</span></div>
             </div>
@@ -725,7 +732,7 @@
           metaBox.innerHTML = `
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-y-2 text-xs md:text-sm">
               <div><strong>หน่วยงานส่งตรวจ:</strong> <span class="text-slate-800">${escapeHtml(rep.department || '-')}</span></div>
-              <div class="sm:text-right"><strong>วันที่รายงาน:</strong> <span class="text-slate-800">${escapeHtml(rep.reported_date || '-')}</span></div>
+              <div class="sm:text-right"><strong>วันที่รายงาน:</strong> <span class="text-slate-800">${escapeHtml(window.reportSignoff(rep).reportedDate || '-')}</span></div>
               <div class="sm:col-span-2"><strong>เชื้อที่สงสัย:</strong> <span class="text-slate-800">${escapeHtml(rep.suspected_organism || 'ไม่ได้ระบุ')}</span></div>
             </div>
           `;

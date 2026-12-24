@@ -270,7 +270,24 @@
     return f === 'none' && /^(0+$|≤|<=)/.test(t) ? 'No growth' : t;
   }
 
-  const api = { cultureFinding, cultureConflict, countValue, cultureOptions, missingResult,
+  /**
+   * ส่วนลงนามของใบรายงาน — ไม่มีข้อมูลให้เว้นว่าง ห้ามใส่ชื่อหรือวันที่แทน
+   * ลายเซ็นแสดงเมื่อออกผลแล้ว และชื่อในใบตรงกับเจ้าของลายเซ็นเท่านั้น
+   */
+  function reportSignoff(rep) {
+    const released = !['waiting', 'cancelled', 'incomplete'].includes(reportVerdict(rep));
+    const clean = (v) => {
+      const t = String(v == null ? '' : v).trim();
+      return !released || t === '-' || t === 'รอห้องปฏิบัติการลงผล' ? '' : t;
+    };
+    const signed = (name, owner) => name.replace(/\(Admin\)$/i, '').replace(/\s/g, '') === owner;
+    const reporter = clean(rep.reporter_name), approver = clean(rep.approver_name);
+    return { reportedDate: clean(rep.reported_date), reporter, approver,
+      reporterSignature: signed(reporter, 'ทนพ.มานพนันตาบุตร'),
+      approverSignature: signed(approver, 'ทนพญ.ปราญชลีหรั่งอ่อน') };
+  }
+
+  const api = { reportSignoff, cultureFinding, cultureConflict, countValue, cultureOptions, missingResult,
     reachesLimit, overLimit, itemVerdict, rowVerdict, reportVerdict, serviceKind, openRows, changedRows, headChanged, headerDisagrees, canRelease, cultureText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else Object.assign(root, api);

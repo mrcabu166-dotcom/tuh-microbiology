@@ -530,7 +530,7 @@ const ReportDB = {
 
     // 5. จัดการชื่อผู้อนุมัติผลมาตรฐาน
     uniqueReports = uniqueReports.map(r => {
-      if (!r.approver_name || r.approver_name.includes('นริศรา') || r.approver_name.includes('มังกรแก้ว')) {
+      if (r.approver_name?.includes('นริศรา') || r.approver_name?.includes('มังกรแก้ว')) {
         r.approver_name = 'ทนพญ.ปราญชลี หรั่งอ่อน';
       }
       return r;
@@ -566,7 +566,7 @@ const ReportDB = {
         const { data, error } = await query.maybeSingle();
 
         if (!error && data) {
-          if (!data.approver_name || data.approver_name.includes('นริศรา') || data.approver_name.includes('มังกรแก้ว')) {
+          if (data.approver_name?.includes('นริศรา') || data.approver_name?.includes('มังกรแก้ว')) {
             data.approver_name = 'ทนพญ.ปราญชลี หรั่งอ่อน';
           }
           return { data, error: null };
@@ -584,7 +584,7 @@ const ReportDB = {
 
     const localFound = localSubmitted.find(r => r.id === id || r.submission_no === id);
     if (localFound) {
-      if (!localFound.approver_name || localFound.approver_name.includes('นริศรา') || localFound.approver_name.includes('มังกรแก้ว')) {
+      if (localFound.approver_name?.includes('นริศรา') || localFound.approver_name?.includes('มังกรแก้ว')) {
         localFound.approver_name = 'ทนพญ.ปราญชลี หรั่งอ่อน';
       }
       return { data: localFound, error: null };
