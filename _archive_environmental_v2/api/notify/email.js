@@ -274,7 +274,6 @@ function buildHtml(rep, items, reportUrl) {
       <td style="${TD}color:#342838;font-weight:600;">${esc(itemWard(it, rep))}</td>
       <td style="${TD}color:#342838;">${esc(dash(it.location_name || it.sample_description))}</td>
       ${resultCells}
-      <td style="${TD}color:#78687e;">${esc(dash(it.standard_criteria || it.standard_limit || (S && S.perItem)))}</td>
       ${hasNotes ? `<td style="${TD}color:#78687e;">${esc(dash(itemNote(it)))}</td>` : ''}
       <td style="${TD}text-align:center;">${itemBadge(it, rep)}</td>
     </tr>`;
@@ -292,7 +291,6 @@ function buildHtml(rep, items, reportUrl) {
         <th style="${TH}text-align:left;">หน่วยงาน</th>
         <th style="${TH}text-align:left;">ตำแหน่งที่เก็บ</th>
         ${resultHeads}
-        <th style="${TH}text-align:left;">เกณฑ์มาตรฐาน</th>
         ${hasNotes ? `<th style="${TH}text-align:left;">หมายเหตุ</th>` : ''}
         <th style="${TH}text-align:center;width:56px;">สถานะ</th>
       </tr>
@@ -369,14 +367,13 @@ function buildText(rep, items, reportUrl) {
   if (S) lines.push(`หน่วยวัด: ${S.unit} | เกณฑ์มาตรฐาน: ${S.std}`);
   const isAirTxt = String(rep.service_code || '').toUpperCase() === 'AIR_01';
   items.forEach((it, i) => {
-    const std = it.standard_criteria || it.standard_limit || (S && S.perItem) || '-';
     const hasResult = String(it.item_result || '').trim() !== '';
     lines.push(`  ${it.item_no || i + 1}. [${itemWard(it, rep)}] ${dash(it.location_name || it.sample_description)}`);
     if (isAirTxt) {
       lines.push(`      Bacteria (CFU): ${airCount(it.bacteria_count, hasResult)}` +
-                 `  |  Fungus (CFU): ${airCount(it.fungus_count, hasResult)}  |  เกณฑ์: ${std}`);
+                 `  |  Fungus (CFU): ${airCount(it.fungus_count, hasResult)}`);
     } else {
-      lines.push(`      ผล: ${plainText(itemResult(it, rep))}  |  เกณฑ์: ${std}`);
+      lines.push(`      ผล: ${plainText(itemResult(it, rep))}`);
     }
     if (itemNote(it)) lines.push(`      หมายเหตุ: ${itemNote(it)}`);
   });
