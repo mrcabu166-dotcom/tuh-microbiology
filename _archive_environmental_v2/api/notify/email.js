@@ -210,6 +210,8 @@ function itemResult(it, rep) {
   }
 
   const value = values[0] || values[1];
+  // น้ำและพื้นผิว ใบรายงานแสดงชื่อเชื้อตรง ๆ ไม่มีคำว่า Growth นำหน้า
+  if (value && ['WTS_03', 'WTO_04', 'WTM_05'].includes(code)) return esc(value.replace(/^Growth — /, ''));
   if (!isFailed(it)) return value ? esc(value) : 'No growth';
 
   // พบเชื้อ — ถ้าช่องผลบอกแค่ว่าพบเชื้อ ให้ต่อชื่อเชื้อที่นำเข้าไว้เดิม ห้ามตัดทิ้ง
@@ -228,20 +230,16 @@ function airCount(v, hasResult) {
   return esc(t);
 }
 
-/** ป้ายสถานะผ่าน/ไม่ผ่านของแต่ละแถว */
-/** ผลสรุปของทั้งใบ ใช้ทั้งแถบบนสุดและฉบับข้อความล้วน */
-const VERDICT_TEXT = { pass: 'ผ่านเกณฑ์', fail: 'ไม่ผ่านเกณฑ์', waiting: 'อยู่ระหว่างรอผล', incomplete: 'ผลยังไม่ครบ', cancelled: 'ยกเลิก' };
-
+/** สถานะของแต่ละแถวตรงกับใบรายงานบนเว็บ: บอกว่าตรวจแล้วหรือยัง ไม่สรุปผ่าน/ไม่ผ่าน */
 function itemBadge(it, rep) {
   const r = rowVerdict(it, rep.service_code);
-  if (r === 'pass') {
-    return '<span style="color:#15803d;font-weight:700;">ผ่าน</span>';
-  }
-  if (r === 'fail') {
-    return '<span style="color:#b91c1c;font-weight:700;">ไม่ผ่าน</span>';
-  }
-  return '<span style="color:#94a3b8;">-</span>';
+  if (reportVerdict(rep) === 'waiting' || r === 'pending') return '<span style="color:#92400e;font-weight:700;">รอตรวจ</span>';
+  if (r === 'check') return '<span style="color:#92400e;font-weight:700;">ต้องตรวจสอบ</span>';
+  return '<span style="color:#15803d;font-weight:700;">ตรวจแล้ว</span>';
 }
+
+/** หมายเหตุรายแถว ตรงกับคอลัมน์หมายเหตุของใบรายงาน */
+const itemNote = it => String(it.notes || it.remarks || '').trim();
 
 function buildHtml(rep, items, reportUrl) {
   const verdict = reportVerdict(rep);
@@ -254,6 +252,7 @@ function buildHtml(rep, items, reportUrl) {
     </tr>`;
 
   const S = stdOf(rep);
+  const hasNotes = items.some(itemNote);
 
   // AIR-01 รายงานเป็นจำนวนโคโลนี จึงแยก Bacteria กับ Fungus เป็นคนละคอลัมน์
   // เหมือนใบรายงานบนเว็บ อ่านเทียบกับเกณฑ์ทีละชนิดได้ทันทีโดยไม่ต้องแยกในหัว
@@ -276,6 +275,7 @@ function buildHtml(rep, items, reportUrl) {
       <td style="${TD}color:#342838;">${esc(dash(it.location_name || it.sample_description))}</td>
       ${resultCells}
       <td style="${TD}color:#78687e;">${esc(dash(it.standard_criteria || it.standard_limit || (S && S.perItem)))}</td>
+      ${hasNotes ? `<td style="${TD}color:#78687e;">${esc(dash(itemNote(it)))}</td>` : ''}
       <td style="${TD}text-align:center;">${itemBadge(it, rep)}</td>
     </tr>`;
   }).join('');
@@ -293,6 +293,7 @@ function buildHtml(rep, items, reportUrl) {
         <th style="${TH}text-align:left;">ตำแหน่งที่เก็บ</th>
         ${resultHeads}
         <th style="${TH}text-align:left;">เกณฑ์มาตรฐาน</th>
+        ${hasNotes ? `<th style="${TH}text-align:left;">หมายเหตุ</th>` : ''}
         <th style="${TH}text-align:center;width:56px;">สถานะ</th>
       </tr>
       ${itemRows}
@@ -311,7 +312,7 @@ function buildHtml(rep, items, reportUrl) {
     <tr><td style="padding:24px;">
       ${waiting
         ? '<div style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:12px;padding:10px 14px;font-size:13px;margin-bottom:16px;">ใบนี้ยัง<strong>อยู่ระหว่างรอผลการตรวจ</strong> ข้อมูลด้านล่างจึงยังไม่ใช่ผลฉบับสมบูรณ์</div>'
-        : `<div style="${verdict === 'pass' ? 'background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;' : 'background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;'}border-radius:12px;padding:10px 14px;font-size:13px;margin-bottom:16px;">ห้องปฏิบัติการออกผลการตรวจแล้ว — ผลสรุปของใบ: <strong>${VERDICT_TEXT[verdict]}</strong></div>`}
+        : '<div style="background:#f7f2f8;border:1px solid #e6d9ea;color:#6c5070;border-radius:12px;padding:10px 14px;font-size:13px;margin-bottom:16px;">ห้องปฏิบัติการออกผลการตรวจแล้ว</div>'}
 
       <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
         ${row('เลขที่เอกสาร', dash(rep.submission_no))}
@@ -360,7 +361,7 @@ function buildText(rep, items, reportUrl) {
     `สถานที่เก็บตัวอย่าง : ${dash(rep.ward_room)}`,
     `วันที่เก็บตัวอย่าง  : ${thaiDate(rep.sampling_date)}`,
     `วันที่รายงานผล     : ${thaiDate(rep.reported_date)}`,
-    `ผลสรุปของใบ       : ${VERDICT_TEXT[reportVerdict(rep)]}`,
+    reportVerdict(rep) === 'waiting' ? 'อยู่ระหว่างรอผลการตรวจ' : 'ห้องปฏิบัติการออกผลการตรวจแล้ว',
     '',
     'ผลการตรวจวิเคราะห์'
   ];
@@ -377,6 +378,7 @@ function buildText(rep, items, reportUrl) {
     } else {
       lines.push(`      ผล: ${plainText(itemResult(it, rep))}  |  เกณฑ์: ${std}`);
     }
+    if (itemNote(it)) lines.push(`      หมายเหตุ: ${itemNote(it)}`);
   });
   if (!items.length) lines.push('  (ยังไม่มีรายการผลการตรวจในใบนี้)');
   if (rep.remarks) lines.push('', `ความเห็นทางเทคนิค: ${rep.remarks}`);
