@@ -145,10 +145,6 @@
         <span class="text-slate-500 block mb-0.5">วันที่รายงานผล (Report Date):</span>
         <strong id="view-reported-date" class="text-slate-800">-</strong>
       </div>
-      <div>
-        <span class="text-slate-500 block mb-0.5">ผลการประเมินภาพรวม:</span>
-        <span id="view-overall-result" class="font-bold px-2.5 py-1 rounded text-[11px] inline-block mt-0.5">-</span>
-      </div>
     </div>
 
     <!-- Test Items Result Table (Responsive Scroll for Mobile) -->
@@ -229,7 +225,7 @@
   <script src="js/supabase-config.js"></script>
   <script src="js/auth.js?v=20261224a"></script>
   <script src="js/db.js?v=20261224a"></script>
-  <script src="js/culture-result.js?v=20261224a"></script>
+  <script src="js/culture-result.js?v=20261224c"></script>
   <script>
     document.addEventListener('DOMContentLoaded', async () => {
       // ==========================================================================
@@ -249,7 +245,7 @@
           'view-department', 'view-dept-label', 'view-ward-room', 'view-sender-email',
           'view-sampler-name', 'view-sampling-date', 'view-received-date',
           'view-reported-date', 'view-reporter-name', 'view-approver-name',
-          'view-overall-result', 'view-remarks', 'view-items-tbody'
+          'view-remarks', 'view-items-tbody'
         ];
         let hidden = document.getElementById('__report_view_placeholders');
         REQUIRED_IDS.forEach(id => {
@@ -441,34 +437,6 @@
         document.getElementById('view-remarks').textContent = rep.remarks || 'ผลการตรวจวิเคราะห์เป็นไปตามเกณฑ์มาตรฐานทางห้องปฏิบัติการ (คุณภาพอากาศอยู่ในเกณฑ์มาตรฐานความสะอาด)';
       }
 
-      const resultEl = document.getElementById('view-overall-result');
-      
-      if (verdict === 'cancelled') {
-        resultEl.textContent = '⛔ ใบนี้ถูกยกเลิกหรือไม่รับตรวจ';
-        resultEl.className = 'font-bold px-2.5 py-1 rounded text-[11px] bg-slate-100 text-slate-600 border border-slate-200';
-      } else if (isPending) {
-        resultEl.textContent = '⏳ รอตรวจ / อยู่ระหว่างวิเคราะห์ (Pending)';
-        resultEl.className = 'font-bold px-2.5 py-1 rounded text-[11px] bg-amber-100 text-amber-800 border border-amber-200';
-      } else if (verdict === 'incomplete') {
-        resultEl.textContent = '⚠️ ผลยังไม่ครบ — รอห้องปฏิบัติการตรวจสอบ';
-        resultEl.className = 'font-bold px-2.5 py-1 rounded text-[11px] bg-amber-100 text-amber-800 border border-amber-200';
-      } else {
-        if (isDrugBioburden) {
-          resultEl.textContent = isPass ? '✅ ไม่พบเชื้อปนเปื้อน (No Growth)' : '⚠️ พบเชื้อปนเปื้อน (Contaminated)';
-        } else if (isDrugSterility) {
-          resultEl.textContent = isPass ? '✅ ปลอดเชื้อ (No Growth)' : '⚠️ พบเชื้อปนเปื้อน (Growth)';
-        } else if (isFood) {
-          resultEl.textContent = isPass ? '✅ ไม่พบเชื้อ (E.coli & P.aeruginosa Negative)' : '⚠️ พบเชื้อปนเปื้อน (Culture Positive)';
-        } else if (isWaterSurface) {
-          resultEl.textContent = isPass ? '✅ ไม่พบเชื้อก่อโรค (No Growth)' : '⚠️ พบเชื้อปนเปื้อน (Culture Positive)';
-        } else if (isSterility) {
-          resultEl.textContent = isPass ? '✅ ปลอดเชื้อ (Sterile - No Growth)' : '⚠️ ไม่ปลอดเชื้อ / พบเชื้อปนเปื้อน (Contaminated)';
-        } else {
-          resultEl.textContent = isPass ? '✅ ผ่านเกณฑ์มาตรฐาน (Pass)' : '⚠️ ไม่ผ่านเกณฑ์ / พบเชื้อปนเปื้อน (Fail)';
-        }
-        resultEl.className = isPass ? 'font-bold px-2.5 py-1 rounded text-[11px] bg-emerald-100 text-emerald-800' : 'font-bold px-2.5 py-1 rounded text-[11px] bg-rose-100 text-rose-800';
-      }
-
       // Attached PDF
       if (safeUrl(rep.report_pdf_url)) {
         const downloadBtn = document.getElementById('download-attached-pdf-btn');
@@ -582,8 +550,8 @@
                 <td class="border border-slate-300 p-2.5 text-center font-mono font-bold ${itPass ? 'text-emerald-700 bg-emerald-50/20' : 'text-rose-700 bg-rose-50/20'}">${escapeHtml(cultureResult)}</td>
                 <td class="border border-slate-300 p-2.5 text-center font-mono text-slate-600">${escapeHtml(notes)}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
-                  <span class="inline-block px-2.5 py-0.5 rounded text-[11px] font-bold ${itWaiting || itCheck ? 'bg-amber-100 text-amber-800' : (itPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
-                    ${itWaiting ? WAIT : itCheck ? 'ต้องตรวจสอบ' : (itPass ? 'ผ่าน' : 'ไม่ผ่าน')}
+                  <span class="inline-block px-2.5 py-0.5 rounded text-[11px] font-bold ${itWaiting || itCheck ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
+                    ${itWaiting ? WAIT : itCheck ? 'ต้องตรวจสอบ' : 'ตรวจแล้ว'}
                   </span>
                 </td>
               </tr>
@@ -692,7 +660,6 @@
               : (window.cultureFinding(v) === 'none' ? 'ไม่พบเชื้อ' : window.cultureText(v));
             const ecoliResult = foodText(it.bacteria_count);
             const paResult = foodText(it.fungus_count);
-            const itFail = window.rowVerdict(it, CODE) === 'fail';
             const itWaiting = isPending || window.rowVerdict(it, CODE) === 'pending';
             const itCheck = !itWaiting && window.rowVerdict(it, CODE) === 'check';
             const isRowTested = !itWaiting;
@@ -705,8 +672,8 @@
                 <td class="border border-slate-300 p-2.5 text-center font-bold ${ecoliResult === 'ไม่พบเชื้อ' ? 'text-emerald-700 bg-emerald-50/20' : (ecoliResult === '-' ? 'text-slate-400' : 'text-rose-700 bg-rose-50/20')}">${escapeHtml(ecoliResult)}</td>
                 <td class="border border-slate-300 p-2.5 text-center font-bold ${paResult === 'ไม่พบเชื้อ' ? 'text-emerald-700 bg-emerald-50/20' : (paResult === '-' ? 'text-slate-400' : 'text-rose-700 bg-rose-50/20')}">${escapeHtml(paResult)}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
-                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${!isRowTested || itCheck ? 'bg-amber-100 text-amber-800' : (itFail ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800')}">
-                    ${!isRowTested ? WAIT : itCheck ? 'ต้องตรวจสอบ' : (itFail ? 'พบเชื้อ' : 'ตรวจแล้ว')}
+                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${!isRowTested || itCheck ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
+                    ${!isRowTested ? WAIT : itCheck ? 'ต้องตรวจสอบ' : 'ตรวจแล้ว'}
                   </span>
                 </td>
                 <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${escapeHtml(it.notes || it.remarks || '-')}</td>
@@ -760,13 +727,12 @@
         } else {
           tbody.innerHTML = items.map((it, idx) => {
             const loc = it.location_name || it.sample_description || it.ward_name || `จุดตรวจที่ ${idx + 1}`;
-            const samplingDate = it.sampling_date || rep.sampling_date || rep.formatted_date || '11/08/2569';
+            const samplingDate = it.sampling_date || rep.sampling_date || rep.formatted_date || '-';
             // ผลเพาะเชื้อเก็บจริงในคอลัมน์ bacteria_count — culture_result ไม่มีอยู่ในตาราง report_items
             // เดิมอ่านแต่ culture_result จึงได้ undefined แล้วตกไปใช้ค่าตายตัว "No growth after 3 day"
             // ทำให้ใบรายงานแสดงว่าไม่พบเชื้อ ทั้งที่ผลจริงเป็นชื่อเชื้อที่เพาะขึ้น
             const cultureRaw = String(it.bacteria_count || '').trim();
             const culture = isPending ? WAIT_CELL : window.cultureText(cultureRaw);
-            const itFail = window.rowVerdict(it, CODE) === 'fail';
             const itWaiting = isPending || window.rowVerdict(it, CODE) === 'pending';
             const itCheck = !itWaiting && window.rowVerdict(it, CODE) === 'check';
             const isRowTested = !itWaiting;
@@ -780,8 +746,8 @@
                 <td class="border border-slate-300 p-2.5 text-center font-mono font-medium text-slate-800">${escapeHtml(culture)}</td>
                 <td class="border border-slate-300 p-2.5 text-center text-slate-500">${escapeHtml(notes)}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
-                  <span class="inline-block px-3 py-0.5 rounded-full text-[11px] font-bold ${!isRowTested || itCheck ? 'bg-amber-100 text-amber-800' : (itFail ? 'bg-rose-100 text-rose-800' : 'bg-[#d4edda] text-[#155724]')}">
-                    ${!isRowTested ? WAIT : itCheck ? 'ต้องตรวจสอบ' : (itFail ? 'ไม่ผ่าน' : 'ตรวจแล้ว')}
+                  <span class="inline-block px-3 py-0.5 rounded-full text-[11px] font-bold ${!isRowTested || itCheck ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
+                    ${!isRowTested ? WAIT : itCheck ? 'ต้องตรวจสอบ' : 'ตรวจแล้ว'}
                   </span>
                 </td>
               </tr>
@@ -828,8 +794,8 @@
                 <td class="border border-slate-300 p-2.5 text-center font-bold ${itPass ? 'text-emerald-700 bg-emerald-50/30' : 'text-slate-400'}">${isSterile}</td>
                 <td class="border border-slate-300 p-2.5 text-center font-bold ${!itPass && !itCheck && !itWaiting ? 'text-rose-700 bg-rose-50/30' : 'text-slate-400'}">${isContam}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
-                  <span class="text-[10px] font-bold px-2 py-0.5 rounded ${itWaiting || itCheck ? 'bg-amber-100 text-amber-800' : (itPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
-                    ${itWaiting ? WAIT : itCheck ? 'ต้องตรวจสอบ' : (itPass ? 'ผ่าน' : 'ไม่ผ่าน')}
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded ${itWaiting || itCheck ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
+                    ${itWaiting ? WAIT : itCheck ? 'ต้องตรวจสอบ' : 'ตรวจแล้ว'}
                   </span>
                 </td>
                 <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${escapeHtml(it.notes || it.remarks || (itWaiting ? WAIT_NOTE : (itPass ? 'ปกติ' : '-')))}</td>
@@ -882,8 +848,8 @@
                 <td class="border border-slate-300 p-2.5 text-center font-mono font-bold text-slate-800 bg-slate-50/30 whitespace-nowrap">${escapeHtml(bacCount)}</td>
                 <td class="border border-slate-300 p-2.5 text-center font-mono font-bold text-slate-800 bg-slate-50/30 whitespace-nowrap">${escapeHtml(fungCount)}</td>
                 <td class="border border-slate-300 p-2.5 text-center">
-                  <span class="text-[10px] font-bold px-2 py-0.5 rounded ${itWaiting || itCheck ? 'bg-amber-100 text-amber-800' : (itPass ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800')}">
-                    ${itWaiting ? WAIT : itCheck ? 'ต้องตรวจสอบ' : (itPass ? 'ผ่าน' : 'ไม่ผ่าน')}
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded ${itWaiting || itCheck ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
+                    ${itWaiting ? WAIT : itCheck ? 'ต้องตรวจสอบ' : 'ตรวจแล้ว'}
                   </span>
                 </td>
                 <td class="border border-slate-300 p-2.5 text-[11px] text-slate-600">${escapeHtml(it.notes || it.remarks || (itWaiting ? WAIT_NOTE : (itPass ? 'ปกติ' : '-')))}</td>

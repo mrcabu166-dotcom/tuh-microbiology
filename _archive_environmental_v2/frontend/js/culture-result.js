@@ -150,6 +150,22 @@
     return hits;
   }
 
+  /**
+   * ผ่าน/ตกเกณฑ์ของหนึ่งแถว ตัดสินจากผลที่ลง (หน้าลงผลไม่มีช่องให้เลือกเอง)
+   * ช่องที่ต้องมียังว่างคืน '' · AIR-01 เทียบ LIMITS · บริการอื่นพบเชื้อหรือมีจำนวนคือตกเกณฑ์
+   * ค่าที่อ่านไม่ได้หรือผิดหน่วย ให้ cultureConflict กันตอนบันทึก
+   */
+  function autoVerdict(item, serviceCode) {
+    if (lacksValue(item, serviceCode)) return '';
+    const limits = LIMITS[String(serviceCode || '').toUpperCase()];
+    const failed = ['bacteria_count', 'fungus_count'].some(k => {
+      const finding = cultureFinding(item[k]);
+      if (finding === 'blank' || finding === 'none') return false;
+      return limits ? reachesLimit(item[k], limits[k].max) : true;
+    });
+    return failed ? 'fail' : 'pass';
+  }
+
   /** ผลของหนึ่งแถว: 'pass' · 'fail' · 'pending' — ค่าว่างหรือค่าที่ไม่รู้จักไม่นับว่าผ่าน */
   function itemVerdict(item) {
     const v = String((item && item.item_result) || '').trim().toLowerCase();
@@ -287,7 +303,7 @@
       approverSignature: signed(approver, 'ทนพญ.ปราญชลีหรั่งอ่อน') };
   }
 
-  const api = { reportSignoff, cultureFinding, cultureConflict, countValue, cultureOptions, missingResult,
+  const api = { reportSignoff, cultureFinding, cultureConflict, countValue, cultureOptions, missingResult, autoVerdict,
     reachesLimit, overLimit, itemVerdict, rowVerdict, reportVerdict, serviceKind, openRows, changedRows, headChanged, headerDisagrees, canRelease, cultureText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else Object.assign(root, api);

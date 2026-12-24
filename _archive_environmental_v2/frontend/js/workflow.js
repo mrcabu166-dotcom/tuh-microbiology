@@ -2372,7 +2372,7 @@ function renderReportsArchiveTable(reports) {
   // View: งานผลิตยา (DRG_07) การปนเปื้อน -> 5 Columns Table Layout
   if (isDrug2View) {
     tbody.innerHTML = reports.map((r, idx) => {
-      const formattedDate = r.formatted_date || r.sampling_date || '23/07/2569';
+      const formattedDate = r.formatted_date || r.sampling_date || '-';
       const isTested = !isWaitingReport(r);
       const subNo = r.submission_no || r.id || `DRG-${idx + 1}`;
       const departmentName = r.department || 'งานผลิตยา';
@@ -2412,7 +2412,7 @@ function renderReportsArchiveTable(reports) {
   // View: ยาผลิตปราศจากเชื้อ (DRG_08) ปลอดเชื้อ -> Card Layout
   if (isDrug1View) {
     tbody.innerHTML = reports.map((r, idx) => {
-      const formattedDate = r.formatted_date || r.sampling_date || '24/05/2569';
+      const formattedDate = r.formatted_date || r.sampling_date || '-';
       const isTested = !isWaitingReport(r);
       const subNo = r.submission_no || r.id || `DRG-${idx + 1}`;
       const sampleCount = r.sample_count || (r.report_items ? r.report_items.length : 10);
@@ -2443,7 +2443,7 @@ function renderReportsArchiveTable(reports) {
 
   if (isNutritionView) {
     tbody.innerHTML = reports.map((r, idx) => {
-      const formattedDate = r.formatted_date || r.sampling_date || '19-08-2026';
+      const formattedDate = r.formatted_date || r.sampling_date || '-';
       const isTested = !isWaitingReport(r);
       const subNo = r.submission_no || r.id || `FOD-${idx + 1}`;
       const foodName = r.ward_room || (r.report_items && r.report_items[0] && (r.report_items[0].food_name || r.report_items[0].location_name)) || r.sample_description || 'อาหารปั่น ธรรมดา';
@@ -2488,7 +2488,7 @@ function renderReportsArchiveTable(reports) {
   // View: งานควบคุมโรคติดเชื้อ (WTS_03) -> 5 Columns Table Layout
   if (isWaterSurfaceView) {
     tbody.innerHTML = reports.map((r, idx) => {
-      const formattedDate = r.formatted_date || r.sampling_date || '11/08/2569';
+      const formattedDate = r.formatted_date || r.sampling_date || '-';
       const isTested = !isWaitingReport(r);
       const subNo = r.submission_no || r.id || `WTS-${idx + 1}`;
       const departmentName = r.department || r.ward_room || 'งานควบคุมโรคติดเชื้อ';
@@ -3155,7 +3155,7 @@ async function loadSubmissionIntoAdminGrid(reportId) {
     let head = '<tr><th class="p-3 text-center w-12 bg-[#583f5c]">#</th>';
     schema.subjects.forEach(c => { head += '<th class="p-3 ' + c.width + '">' + c.label + '</th>'; });
     schema.results.forEach(c => { head += '<th class="p-3 text-center ' + c.width + '">' + c.label + '</th>'; });
-    head += '<th class="p-3 text-center w-36">ผลการทดสอบ</th><th class="p-3 w-44">หมายเหตุเพิ่มเติม</th></tr>';
+    head += '<th class="p-3 w-44">หมายเหตุเพิ่มเติม</th></tr>';
     thead.innerHTML = head;
   }
 
@@ -3186,13 +3186,6 @@ async function loadSubmissionIntoAdminGrid(reportId) {
       row += '<td class="p-2.5 text-center">' + buildGridField(c, item[c.key]) + '</td>';
     });
 
-    row += '<td class="p-2.5 text-center">'
-      + '<select data-field="item_result" class="grid-result px-2.5 py-1.5 rounded-lg border font-bold text-xs bg-emerald-50 text-emerald-800 border-emerald-300">'
-      + '<option value=""' + (!['pass', 'fail'].includes(item.item_result) ? ' selected' : '') + '>— ยังไม่ลงผล —</option>'
-      + '<option value="pass"' + (item.item_result === 'pass' ? ' selected' : '') + '>✅ ผ่านเกณฑ์ (Pass)</option>'
-      + '<option value="fail"' + (item.item_result === 'fail' ? ' selected' : '') + '>⚠️ ตกเกณฑ์ (Fail)</option>'
-      + '</select></td>';
-
     row += '<td class="p-2.5"><input type="text" data-field="remarks" value="' + escapeAttr(item.remarks || item.notes) + '"'
       + ' placeholder="หมายเหตุ" class="grid-input w-full px-2 py-1.5 border border-slate-300 rounded-lg text-xs"></td>';
 
@@ -3205,14 +3198,10 @@ async function fastPassAllGridRows() {
   const targets = [];
   let skipped = 0;
   document.querySelectorAll("#admin-grid-tbody tr[data-item-idx]").forEach(tr => {
-    const verdict = tr.querySelector('[data-field="item_result"]');
     const results = Array.from(tr.querySelectorAll('[data-field="bacteria_count"], [data-field="fungus_count"]'));
-    const hasPositive = results.some(el => ['found', 'count'].includes(window.cultureFinding(el.value)));
-    if (!verdict || verdict.value || hasPositive) { skipped++; return; }
-    // กรอกค้างไว้บางช่อง = อีกช่องอาจยังไม่ได้อ่านผล ห้ามเติมแทน
-    const blank = results.filter(el => window.cultureFinding(el.value) === 'blank').length;
-    if (blank && blank < results.length) { skipped++; return; }
-    targets.push([verdict, blank ? results : []]);
+    // ลงผลไว้แล้วหรือกรอกค้างไว้บางช่อง = ห้ามเติมแทน
+    if (!results.length || results.some(el => window.cultureFinding(el.value) !== 'blank')) { skipped++; return; }
+    targets.push(results);
   });
 
   // ปุ่มนี้สร้างผลตรวจให้แถวที่ว่าง จึงต้องให้ผู้ลงผลยืนยันว่าอ่านผลจริงแล้ว
@@ -3229,12 +3218,11 @@ async function fastPassAllGridRows() {
     });
     if (!go.isConfirmed) return;
   }
-  targets.forEach(([verdict, results]) => {
+  targets.forEach(results => {
     results.forEach(el => {
       if (el.tagName === 'SELECT') el.selectedIndex = 1;
       else el.value = el.getAttribute('list') === 'culture-result-options' ? 'No growth after 3 day' : '0';
     });
-    verdict.value = 'pass';
   });
   const filled = targets.length;
   Swal.fire({
@@ -3340,9 +3328,6 @@ async function handleAdminSaveResults() {
         field[el.dataset.field] = String(el.value ?? '').trim();
       });
 
-      const res = field.item_result || '';
-      if (res === 'fail') hasFail = true;
-
       // ค่าที่บันทึกไว้ตอนส่งตรวจ ใช้เป็นตัวยืนเมื่อช่องในตารางถูกล้าง
       // ⚠️ ห้ามแต่งชื่อ "จุดตรวจที่ N" ขึ้นมาใหม่ เพราะจะทับตำแหน่งจริง
       //    ที่หน่วยงานกรอกไว้ตอนส่งตรวจ ด้วยชื่อที่ไม่มีใครเคยกรอก
@@ -3356,6 +3341,9 @@ async function handleAdminSaveResults() {
                 || (saved.raw_data && saved.raw_data.ward_name)
                 || activeSubmissionData.ward_room || activeSubmissionData.department || '';
       const loc = field.location_name || saved.location_name || '';
+      const res = window.autoVerdict({ bacteria_count: result('bacteria_count'), fungus_count: result('fungus_count') },
+        activeSubmissionData.service_code);
+      if (res === 'fail') hasFail = true;
 
       updatedItems.push({
         id: tr.dataset.itemId || null,
@@ -3399,23 +3387,6 @@ async function handleAdminSaveResults() {
     if (reportedDate > todayISO()) {
       Swal.fire({ icon: 'warning', title: 'วันที่รายงานผลเป็นวันในอนาคต', text: 'กรุณาแก้วันที่แล้วกดบันทึกอีกครั้ง', confirmButtonColor: '#6c5070' });
       return;
-    }
-
-    const over = window.overLimit(updatedItems, activeSubmissionData.service_code);
-    if (over.length) {
-      const go = await Swal.fire({
-        icon: 'warning',
-        title: 'ค่าเกินเกณฑ์หรืออาจเกินเกณฑ์ แต่สรุปว่าผ่าน',
-        html: '<div class="text-xs text-left space-y-1">' + over.map(x => '<div>' + escapeAttr(x) + '</div>').join('')
-          + '<div class="pt-2 text-slate-500">ถ้ายืนยัน ใบรายงานจะพิมพ์ตัวเลขนี้คู่กับผลว่าผ่าน</div></div>',
-        showCancelButton: true,
-        confirmButtonText: 'ยืนยันตามที่คีย์',
-        cancelButtonText: 'กลับไปแก้',
-        confirmButtonColor: '#d97706',
-        cancelButtonColor: '#6c5070'
-      });
-      if (!go.isConfirmed) return;
-      Swal.fire({ title: 'กำลังบันทึกผลการตรวจ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
     }
 
     const overallResult = hasFail ? 'fail' : 'pass';
